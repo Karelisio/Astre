@@ -1,6 +1,10 @@
 package com.karelisio.astre.astro
 
+import io.github.cosinekitty.astronomy.constellation
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.asin
+import kotlin.math.atan2
 import kotlin.math.roundToInt
 
 private val Cardinals = listOf("nord", "nord-est", "est", "sud-est", "sud", "sud-ouest", "ouest", "nord-ouest")
@@ -24,3 +28,7 @@ fun describeDirection(azimuth: Float, altitude: Float): String {
     }
     return "$heading, $height"
 }
+
+/** Symbole de la constellation qui contient une direction équatoriale J2000, selon les limites officielles. */
+fun constellationAt(x: Float, y: Float, z: Float): String =
+    constellation((atan2(y, x) * 12 / PI).mod(24.0), asin(z.coerceIn(-1f, 1f)) * 180 / PI).symbol

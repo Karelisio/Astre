@@ -11,10 +11,10 @@ Utiliser le skill ponytail, niveau full
 
 ## Architecture
 
-Paquets sous `com.karelisio.astre` (existent : `astro/`, `ui/`) :
+Paquets sous `com.karelisio.astre` (existent : `astro/`, `sky/`, `ui/`) :
 
 - `astro/` : calculs astronomiques, Kotlin pur sans Android. Directions en équatorial J2000, `Sky.matrix` les amène en x est, y nord, z haut
-- `sky/` : rendu du ciel et capteurs
+- `sky/` : rendu du ciel et capteurs. `SkyState` porte l'heure, le lieu et la vue ; `Pilot` oriente `Viewpoint` (téléphone ou doigts) ; `SkyPainter` dessine le fond AGSL (`SkyShader`), puis `SkyMesh` et les noms
 - `ui/` : écrans ; `ui/theme/` : couleurs, police, nuit rouge
 - `data/` : données et réglages
 - `alerts/` : alertes ; `widget/` : widget d'écran d'accueil ; `update/` : mise à jour in-app
@@ -25,7 +25,7 @@ Paquets sous `com.karelisio.astre` (existent : `astro/`, `ui/`) :
 
 - Tout en français : textes dans `strings.xml` (langue par défaut), documents, commentaires.
 - Code simple, rendu riche : ponytail s'applique au code, jamais au visuel.
-- 120 images/s : aucune allocation dans la boucle de dessin (préparer dans `drawWithCache`).
+- 120 images/s : aucune allocation dans la boucle de dessin (`SkyMeshTest` le vérifie), et l'horloge d'images n'invalide que le dessin.
 - Retours haptiques avec `HapticFeedbackConstants`.
 - Respecter le réglage système « réduire les animations ».
 - Nuit rouge : uniquement du rouge sur noir. Hors Material, lire `LocalRedNight`.

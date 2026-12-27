@@ -16,21 +16,25 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], qualifiers = "fr-w411dp-h891dp-port-xxhdpi")
 abstract class CaptureTest {
 
+    protected enum class Variant(val suffix: String) { LIGHT("clair"), DARK("sombre"), RED("nuit-rouge"), LARGE("police-1.5") }
+
     /** Écrit build/captures/[name]-{clair,sombre,nuit-rouge,police-1.5}.png, sans couleurs dynamiques. */
-    protected fun captureVariants(name: String, content: @Composable () -> Unit) {
-        capture("$name-clair", content = content)
-        capture("$name-police-1.5", fontScale = 1.5f, content = content)
-        capture("$name-sombre", dark = true, content = content)
-        val red = capture("$name-nuit-rouge", redNight = true, content = content)
-        val pixels = ImageIO.read(red).run { getRGB(0, 0, width, height, null, 0, width) }
-        assertTrue("Vert ou bleu visible en nuit rouge", pixels.all { it and 0xFFFF == 0 })
+    protected fun captureVariants(name: String, vararg variants: Variant = Variant.entries.toTypedArray(), content: @Composable () -> Unit) {
+        for (variant in variants) {
+            val file = capture(
+                "$name-${variant.suffix}", variant == Variant.DARK, variant == Variant.RED, if (variant == Variant.LARGE) 1.5f else 1f, content,
+            )
+            if (variant != Variant.RED) continue
+            val pixels = ImageIO.read(file).run { getRGB(0, 0, width, height, null, 0, width) }
+            assertTrue("Vert ou bleu visible en nuit rouge", pixels.all { it and 0xFFFF == 0 })
+        }
     }
 
     private fun capture(
         name: String,
-        dark: Boolean = false,
-        redNight: Boolean = false,
-        fontScale: Float = 1f,
+        dark: Boolean,
+        redNight: Boolean,
+        fontScale: Float,
         content: @Composable () -> Unit,
     ): File {
         RuntimeEnvironment.setQualifiers(if (dark) "+night" else "+notnight")

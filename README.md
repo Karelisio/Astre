@@ -2,7 +2,7 @@
 
 Une carte du ciel en temps réel pour Android 13 et plus, hors ligne et sans compte.
 
-Pour l'instant, l'appli contient son socle (thème, icône, accueil provisoire) et son cœur de calcul : étoiles, astres, levers et couchers. La carte du ciel n'est pas encore affichée.
+L'appli montre le ciel du moment, orienté par le téléphone ou au doigt. Pour l'instant, le lieu est toujours Grenoble ; le choix du lieu et le voyage dans le temps arrivent ensuite.
 
 ## Étapes manuelles
 
@@ -49,9 +49,15 @@ Pour publier, change `VERSION` et ajoute la section correspondante dans `CHANGEL
 
 ## Choix simples
 
-- **Le ciel reste sombre en thème clair.** L'accueil passe alors à l'heure bleue, et les icônes système restent claires.
-- **Le ciel n'utilise pas les couleurs dynamiques.** Elles s'appliquent aux composants Material ; le bleu nuit et l'or font l'identité d'Astre.
-- **L'accueil montre un vrai ciel.** Véga est posée sur le cercle qu'elle décrit autour du pôle céleste, avec le Cygne, le Dragon ou la Petite Ourse à leur place.
+- **Le ciel ignore le thème clair ou sombre et les couleurs dynamiques.** Il prend les couleurs de l'heure affichée ; seuls les contrôles posés dessus suivent le thème, et les icônes système restent claires.
+- **La lumière du ciel est calculée** (diffusion par l'air, ozone, ombre de la Terre), puis exposée comme une photo : une nuit réelle serait presque noire. La lueur dorée du couchant est accentuée. La Lune éclaire peu le ciel, mais cache les étoiles les plus faibles.
+- **Le jour, constellations et planètes restent devinées** en blanc très pâle, pour savoir où elles sont.
+- **Les montagnes sont inventées**, toujours les mêmes. Ce qui passe derrière elles ou sous l'horizon est atténué, pas caché.
+- **Le Soleil, la Lune et les planètes sont grossis** tant que le zoom ne les montre pas à leur vraie taille. La phase de la Lune, son inclinaison et celle des anneaux de Saturne sont justes.
+- **Les couleurs des étoiles sont renforcées**, sinon elles paraîtraient toutes blanches.
+- **La réfraction n'est pas dessinée** : l'écart, un demi-degré au ras de l'horizon, est caché par les montagnes.
+- **Le ciel se tourne au doigt sans roulis** : l'horizon reste droit, et la visée s'arrête à 89° de hauteur.
+- **L'invitation à étalonner la boussole s'efface au bout de 20 secondes**, car certaines boussoles restent imprécises.
 - **Écran de démarrage du système**, sans la bibliothèque core-splashscreen, inutile à partir d'Android 13.
 - **Captures sur Android 15 simulé** (SDK 35) : les SDK suivants demandent le JDK 21, et la CI utilise le 17.
 - **L'altitude du lieu est ignorée.** Les levers et couchers sont ceux d'un horizon de mer ; une montagne les décale de plusieurs minutes de toute façon.
@@ -59,7 +65,7 @@ Pour publier, change `VERSION` et ajoute la section correspondante dans `CHANGEL
 - **Le mouvement des étoiles est figé en 2026.5**, et l'aberration annuelle ignorée : moins de 0,01° d'écart.
 - **Heure idéale d'un astre** : le moment où il est le plus haut quand le ciel est assez sombre pour lui. Lune et Vénus dès le coucher du Soleil ; étoiles brillantes quand le Soleil est 6° sous l'horizon ; étoiles moyennes 12° ; les plus faibles 15°. En dessous de 3° de hauteur, rien n'est proposé.
 - **Le rayon des étoiles est un ordre de grandeur**, déduit de leur couleur et de leur éclat : juste à 10 % près pour Sirius, à un facteur 2 près pour les géantes rouges.
-- **La Voie lactée est dessinée** : cinq contours réels, floutés, plus un grain inventé.
+- **La Voie lactée est dessinée** : cinq contours réels, floutés, plus un grain et des volutes inventés.
 
 ## Sources et licences
 
@@ -71,4 +77,4 @@ Les textes complets sont dans `app/src/main/assets/licences/`.
 - Couleur et taille des étoiles : formules de Ballesteros (2012), Kim et al. (2002), Flower (1996) et Torres (2010).
 - Valeurs de référence des tests (`app/src/test/resources/`) : [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/) pour le Système solaire, SOFA/ERFA via [astropy](https://www.astropy.org) pour les étoiles.
 - Police [Jost](https://github.com/indestructible-type/Jost), licence SIL OFL 1.1, texte dans `app/src/main/assets/licences/Jost-OFL.txt`.
-- Positions des étoiles de l'accueil : valeurs arrondies saisies à la main (J2000), à but décoratif.
+- Lumière du ciel : modèle de diffusion simple d'après Hillaire (2020), masse d'air de Rozenberg (1966).

@@ -6,6 +6,8 @@ L'appli montre le ciel du lieu choisi, orienté par le téléphone ou au doigt. 
 
 « Ce soir » déroule la nuit, du coucher au lever du Soleil : astres à voir et à quelle heure, passages de l'ISS, Lune, étoiles filantes, nuages. Une alerte, à activer là, prévient dix minutes avant un passage de l'ISS si le ciel s'annonce dégagé.
 
+La vue caméra pose étoiles, constellations et planètes sur l'image réelle ; un doigt recale le ciel si la boussole se trompe. L'image ne quitte jamais l'écran : rien n'est enregistré ni envoyé. Le widget « Ce soir » montre la Lune, ce que vaut la nuit, ou toute la nuit heure par heure selon sa taille.
+
 ## Étapes manuelles
 
 ### Les 4 secrets de signature
@@ -89,6 +91,10 @@ Pour publier, change `VERSION` et ajoute la section correspondante dans `CHANGEL
 - **Un passage de l'ISS compte au-dessus de 10°**, quand elle est au soleil et que le Soleil est 4° sous l'horizon. Son éclat est approché : celui d'une sphère mate, alors que ses panneaux lancent parfois des reflets.
 - **Une alerte part aussi quand la météo est inconnue**, et le dit. Sans l'autorisation « Alarmes et rappels », elle vise vingt minutes d'avance, car le système peut la retarder.
 - **Le nombre d'étoiles filantes est un ordre de grandeur**, à la campagne : taux de l'IMO, réduit selon la hauteur du radiant et la Lune. Les sursauts ne sont pas prévus.
+- **Sur l'image de l'appareil photo, le ciel prend la même projection qu'un objectif** (rectiligne) ; dessiné seul, il est stéréographique, plus naturel en grand champ. Le champ vient des caractéristiques annoncées par le téléphone : la distorsion de l'objectif n'est pas corrigée.
+- **Le recalage au doigt vaut pour tout le suivi**, avec ou sans image, car l'erreur vient de la boussole. Il s'oublie à la fermeture de l'appli.
+- **La vue caméra demande une boussole** : sans elle, le bouton n'apparaît pas.
+- **Le widget se refait une fois par heure au plus, sans réveiller le téléphone**, et dès que l'appli change ce qu'il montre : son repère « maintenant » peut retarder. Il garde la police du système.
 - **« Ce soir » parle toujours de la nuit en cours ou à venir**, même si l'arc est ailleurs dans le temps.
 
 ## Sources et licences

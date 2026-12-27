@@ -8,7 +8,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.sin
-import kotlin.math.tan
+import kotlin.math.sqrt
 
 internal const val DEGREES = (180 / PI).toFloat()
 
@@ -17,7 +17,8 @@ const val MAX_FIELD = 110f
 
 /**
  * Ce que montre l'écran : une direction de visée, un roulis et un champ. Projection stéréographique, vue de l'intérieur de la
- * sphère : face au sud, l'est est à gauche. Repère du ciel : x est, y nord, z haut, comme [com.karelisio.astre.astro.Sky.matrix].
+ * sphère : face au sud, l'est est à gauche ; ou celle d'un objectif, selon [bend]. Repère du ciel : x est, y nord, z haut, comme
+ * [com.karelisio.astre.astro.Sky.matrix].
  */
 class Viewpoint {
     /** Par lignes, dans le repère du ciel : la droite de l'écran, son haut, la direction de visée. */
@@ -29,6 +30,16 @@ class Viewpoint {
             field = value.coerceIn(MIN_FIELD, MAX_FIELD)
             updateScale()
         }
+
+    /**
+     * Distance du point d'où la sphère est projetée à son centre : 1 pour la projection stéréographique, 0 pour celle d'un appareil
+     * photo, où les droites restent droites. Entre les deux, l'une devient l'autre sans saut.
+     */
+    var bend = 1f
+        set(value) {
+            field = value
+            updateScale()
+        }
     var width = 1f
         private set
     var height = 1f
@@ -36,10 +47,13 @@ class Viewpoint {
     val centerX get() = width / 2
     val centerY get() = height / 2
 
-    /** Pixels par unité du plan de projection, où un astre à l'angle a du centre tombe à la distance tan(a/2). */
+    /** Pixels par unité du plan de projection, où un astre à l'angle a du centre tombe à la distance sin a / ([bend] + cos a). */
     var scale = 1f
         private set
-    val pixelsPerDegree get() = scale / 2 / DEGREES
+    val pixelsPerDegree get() = scale / (1 + bend) / DEGREES
+
+    /** Cosinus de l'écart au centre au-delà duquel plus rien ne se projette. */
+    val farthest get() = .1f - .6f * bend
 
     val azimuth get() = (atan2(axes[6], axes[7]) * DEGREES).let { if (it < 0) it + 360 else it }
     val altitude get() = asin(axes[8].coerceIn(-1f, 1f)) * DEGREES
@@ -62,7 +76,8 @@ class Viewpoint {
     }
 
     private fun updateScale() {
-        scale = max(width, height) / 2 / tan(field / DEGREES / 4)
+        val half = field / DEGREES / 2
+        scale = max(width, height) / 2 * (bend + cos(half)) / sin(half)
     }
 
     /** Oriente la vue. `q` amène le repère de l'écran (x droite, y haut, z vers l'observateur) dans celui du ciel. */
@@ -82,8 +97,8 @@ class Viewpoint {
     /** Place la direction du ciel (est, nord, haut) sur l'écran, dans [x] et [y]. Faux si elle est derrière l'observateur. */
     fun project(east: Float, north: Float, up: Float): Boolean {
         val depth = axes[6] * east + axes[7] * north + axes[8] * up
-        if (depth < -.5f) return false
-        val k = scale / (1 + depth)
+        if (depth < farthest) return false
+        val k = scale / (bend + depth)
         x = centerX + k * (axes[0] * east + axes[1] * north + axes[2] * up)
         y = centerY - k * (axes[3] * east + axes[4] * north + axes[5] * up)
         return true
@@ -98,28 +113,34 @@ class Viewpoint {
         return project(m[0] * x + m[1] * y + m[2] * z, m[3] * x + m[4] * y + m[5] * z, m[6] * x + m[7] * y + m[8] * z)
     }
 
+    /** Cosinus de l'écart au centre d'un point du plan de projection, `s` étant le carré de sa distance au centre. */
+    fun depth(s: Float) = (sqrt(1 + s - s * bend * bend) - s * bend) / (1 + s)
+
     /** Direction du ciel (est, nord, haut) sous un point de l'écran. */
     fun unproject(x: Float, y: Float, out: FloatArray) {
         val right = (x - centerX) / scale
         val up = (centerY - y) / scale
-        val k = 2 / (1 + right * right + up * up)
-        for (i in 0 until 3) out[i] = k * right * axes[i] + k * up * axes[3 + i] + (k - 1) * axes[6 + i]
+        val depth = depth(right * right + up * up)
+        val k = bend + depth
+        for (i in 0 until 3) out[i] = k * right * axes[i] + k * up * axes[3 + i] + depth * axes[6 + i]
     }
 
     /** Hauteur de visée, en degrés, qui amène sous le point (x, y) une direction de hauteur `altitude`, sans roulis. */
     fun altitudeToPlace(altitude: Float, x: Float, y: Float): Float {
         val right = (x - centerX) / scale
         val up = (centerY - y) / scale
-        val k = 2 / (1 + right * right + up * up)
-        val length = hypot(k * up, k - 1)
-        return (asin((sin(altitude / DEGREES) / length).coerceIn(-1f, 1f)) - atan2(k * up, k - 1)) * DEGREES
+        val depth = depth(right * right + up * up)
+        val k = bend + depth
+        val length = hypot(k * up, depth)
+        return (asin((sin(altitude / DEGREES) / length).coerceIn(-1f, 1f)) - atan2(k * up, depth)) * DEGREES
     }
 
     /** Écart d'azimut, en degrés, entre le point (x, y) et le centre de l'écran quand on vise la hauteur `aim`, sans roulis. */
     fun azimuthOffset(aim: Float, x: Float, y: Float): Float {
         val right = (x - centerX) / scale
         val up = (centerY - y) / scale
-        val k = 2 / (1 + right * right + up * up)
-        return atan2(k * right, (k - 1) * cos(aim / DEGREES) - k * up * sin(aim / DEGREES)) * DEGREES
+        val depth = depth(right * right + up * up)
+        val k = bend + depth
+        return atan2(k * right, depth * cos(aim / DEGREES) - k * up * sin(aim / DEGREES)) * DEGREES
     }
 }

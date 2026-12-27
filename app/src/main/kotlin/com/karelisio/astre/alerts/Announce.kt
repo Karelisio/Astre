@@ -5,20 +5,21 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Shader
-import com.karelisio.astre.MainActivity
+import com.karelisio.astre.Link
 import com.karelisio.astre.R
 import com.karelisio.astre.astro.IssPass
 import com.karelisio.astre.astro.PassPoint
 import com.karelisio.astre.astro.PassSight
+import com.karelisio.astre.astro.Target
 import com.karelisio.astre.astro.cardinal
 import com.karelisio.astre.astro.path
+import com.karelisio.astre.intent
 import com.karelisio.astre.sky.STATION
 import com.karelisio.astre.sky.drawDome
 import com.karelisio.astre.ui.asHour
@@ -28,9 +29,6 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 internal const val CHANNEL = "passages"
-
-/** Dans l'intention qui ouvre l'appli : début du passage à montrer, en millisecondes. */
-internal const val EXTRA_PASS = "passage"
 
 /** Annonce un passage. `cover` : nuages prévus, en pourcentage, ou null. Sans autorisation, le système l'ignore. */
 internal fun announce(context: Context, pass: IssPass, sight: PassSight, cover: Int?, place: String) {
@@ -44,10 +42,10 @@ internal fun announce(context: Context, pass: IssPass, sight: PassSight, cover: 
     val sky = when {
         cover == null -> context.getString(R.string.alert_unknown)
         cover <= 25 -> context.getString(R.string.alert_clear, place)
-        else -> context.getString(R.string.alert_partly, place)
+        else -> context.getString(R.string.alert_partly, cover, place)
     }
     val text = context.getString(R.string.alert_text, durationText(sight.duration), sight.path(), sky)
-    val open = Intent(context, MainActivity::class.java).putExtra(EXTRA_PASS, start).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    val open = Link.Visit(Target.Iss, start).intent(context)
     manager.notify(
         1,
         Notification.Builder(context, CHANNEL)

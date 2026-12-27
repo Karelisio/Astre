@@ -43,6 +43,9 @@ class Orbit(
     /** Vrai si l'orbite dit encore où est l'ISS à cet instant : elle change de route sans prévenir, l'erreur grandit chaque jour. */
     fun covers(epochMillis: Long) = abs(epochMillis - this.epochMillis) < VALID
 
+    /** Jours entiers pour lesquels elle annonce encore des passages : dix au plus, un au moins. */
+    fun daysLeft(epochMillis: Long) = ((this.epochMillis + VALID - epochMillis) / DAY).toInt().coerceIn(1, 10)
+
     internal fun position(epochMillis: Long, out: DoubleArray) = covers(epochMillis) && model.position((epochMillis - this.epochMillis) / MINUTE, out)
 
     companion object {

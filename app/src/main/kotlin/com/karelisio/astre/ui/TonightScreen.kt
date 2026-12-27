@@ -2,6 +2,7 @@ package com.karelisio.astre.ui
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -75,6 +76,10 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.karelisio.astre.R
 import com.karelisio.astre.astro.Clouds
 import com.karelisio.astre.astro.IssPass
@@ -100,10 +105,10 @@ import kotlinx.coroutines.withContext
 private const val HOUR = 3_600_000L
 
 /** Au-delà, une prévision ne dit plus rien d'utile. */
-private const val STALE = 24 * HOUR
+internal const val STALE = 24 * HOUR
 
-/** Les alertes, telles que réglées et telles que le téléphone les permet. */
-internal class AlertChoice(val on: Boolean, val cloudLimit: Int, val onChange: (Boolean) -> Unit, val onLimit: (Int) -> Unit)
+/** Les alertes, telles que réglées. `onPlace` : choisir un lieu, sans lequel aucune n'est posée ; null s'il l'est. */
+internal class AlertChoice(val on: Boolean, val cloudLimit: Int, val onChange: (Boolean) -> Unit, val onLimit: (Int) -> Unit, val onPlace: (() -> Unit)? = null)
 
 /** Le calcul de l'écran : la nuit, et les pluies d'étoiles filantes à venir. */
 internal class TonightData(val tonight: Tonight, val showers: List<ShowerPeak>, val clouds: Clouds?, val cloudsAge: Long)
@@ -118,11 +123,15 @@ internal fun tonightData(state: SkyState, orbit: Orbit?): TonightData {
 @Composable
 internal fun TonightScreen(state: SkyState, alerts: AlertChoice, onVisit: (Target?, Long) -> Unit, onClose: () -> Unit, modifier: Modifier) {
     var data by remember { mutableStateOf<TonightData?>(null) }
-    LaunchedEffect(state.place, state.orbit, state.clouds) {
-        while (true) {
-            val orbit = state.orbit
-            data = withContext(Dispatchers.Default) { tonightData(state, orbit) }
-            delay(5 * 60_000)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(state.place, state.orbit, state.clouds, lifecycle) {
+        // L'attente ne compte pas la veille du téléphone : tout est refait au retour.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val orbit = state.orbit
+                data = withContext(Dispatchers.Default) { tonightData(state, orbit) }
+                delay(5 * 60_000)
+            }
         }
     }
     TonightPage(state, data, alerts, onVisit, onClose, modifier)
@@ -262,13 +271,14 @@ private fun Station(state: SkyState, data: TonightData, alerts: AlertChoice, onV
         }
         else -> {
             Title(
-                when (passes.size) {
-                    0 -> stringResource(R.string.iss_count_none)
-                    1 -> stringResource(R.string.iss_count_one)
-                    else -> stringResource(R.string.iss_count, passes.size)
+                when {
+                    !data.tonight.reached -> stringResource(R.string.iss_low)
+                    passes.isEmpty() -> stringResource(R.string.iss_count_none, within(data.tonight.days))
+                    passes.size == 1 -> stringResource(R.string.iss_count_one, within(data.tonight.days))
+                    else -> stringResource(R.string.iss_count, passes.size, within(data.tonight.days))
                 },
             )
-            if (passes.isEmpty()) Remark(stringResource(R.string.iss_none))
+            if (passes.isEmpty() && data.tonight.reached) Remark(stringResource(R.string.iss_none))
             if (age > Orbit.FRESH) Remark(stringResource(R.string.iss_old, days))
         }
     }
@@ -335,9 +345,19 @@ private fun Alerts(choice: AlertChoice) {
     val view = LocalView.current
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    var blocked by remember { mutableStateOf(false) }
+    var refused by remember { mutableStateOf(false) }
+    var silent by remember { mutableStateOf(false) }
+    var exact by remember { mutableStateOf(true) }
+    LifecycleResumeEffect(Unit) {
+        // Tout se change dans les réglages du téléphone, à tout moment.
+        silent = !context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+        exact = context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+        refused = refused && silent
+        onPauseOrDispose {}
+    }
     val permission = rememberLauncherForActivityResult(RequestPermission()) {
-        blocked = !it
+        refused = !it
+        silent = !it
         if (it) choice.onChange(true)
     }
     fun change(on: Boolean) {
@@ -354,9 +374,10 @@ private fun Alerts(choice: AlertChoice) {
             Text(stringResource(R.string.alerts_title), Modifier.weight(1f), style = type.titleLarge, color = colors.onSurface)
             Switch(choice.on, null)
         }
-        if (blocked) Notice(R.string.alerts_blocked, R.string.place_settings) {
+        if (refused || choice.on && silent) Notice(R.string.alerts_blocked, R.string.place_settings) {
             context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
         }
+        if (choice.on && choice.onPlace != null) Notice(R.string.alerts_placeless, R.string.alerts_place, choice.onPlace)
         AnimatedVisibility(choice.on) {
             Column {
                 val slider = remember(choice.cloudLimit) { SliderState(choice.cloudLimit.toFloat(), 9, 0f..100f) }
@@ -372,8 +393,7 @@ private fun Alerts(choice: AlertChoice) {
                     Modifier.padding(horizontal = 24.dp).semantics { contentDescription = words },
                     onValueChangeFinished = { choice.onLimit(slider.value.roundToInt()) },
                 )
-                val alarms = context.getSystemService(AlarmManager::class.java)
-                if (!alarms.canScheduleExactAlarms()) Notice(R.string.alerts_inexact, R.string.alerts_exact) {
+                if (!exact) Notice(R.string.alerts_inexact, R.string.alerts_exact) {
                     context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.fromParts("package", context.packageName, null)))
                 }
             }
@@ -399,7 +419,7 @@ private fun Meteors(state: SkyState, showers: List<ShowerPeak>, onVisit: (Target
         PageRow(
             peak.shower.label,
             dates + ". " + if (best == null) stringResource(R.string.meteors_none) + "." else stringResource(R.string.meteors_rate, roundRate(peak.hourly), halfHour(best)) + ". " + peak.moon.words(resources),
-            if (best == null) null else ({ onVisit(peak.shower.home(state), best) }),
+            if (best == null) null else ({ onVisit(peak.shower.home(state.assets.catalog), best) }),
         ) { MeteorArt(Modifier.size(56.dp)) }
     }
 }

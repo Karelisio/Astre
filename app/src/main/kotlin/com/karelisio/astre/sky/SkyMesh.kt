@@ -88,6 +88,9 @@ class SkyMesh(private val catalog: Catalog, private val relief: Relief, private 
     var zoom = 0f
         private set
 
+    /** Vrai sur l'image de l'appareil photo : seul le vrai horizon cache les astres, pas les montagnes dessinées. */
+    var open = false
+
     /** Équatorial J2000 vers écran (droite, haut, visée), par lignes. */
     val camera = FloatArray(9)
 
@@ -141,7 +144,8 @@ class SkyMesh(private val catalog: Catalog, private val relief: Relief, private 
         val zy = matrix[7]
         val zz = matrix[8]
         val corner = (centerX * centerX + centerY * centerY) / (scale * scale)
-        val edge = (1 - corner) / (1 + corner) - .02f
+        val bend = view.bend
+        val edge = view.depth(corner) - .02f
         for (i in 0 until catalog.size) {
             val magnitude = catalog.magnitude[i]
             if (magnitude > limit) break
@@ -150,7 +154,7 @@ class SkyMesh(private val catalog: Catalog, private val relief: Relief, private 
             val z = directions[3 * i + 2]
             val depth = fx * x + fy * y + fz * z
             if (depth < edge) continue
-            val k = scale / (1 + depth)
+            val k = scale / (bend + depth)
             val sx = centerX + k * (rx * x + ry * y + rz * z)
             val sy = centerY - k * (ux * x + uy * y + uz * z)
             if (sx < -40 * dp || sy < -40 * dp || sx > view.width + 40 * dp || sy > view.height + 40 * dp) continue
@@ -183,8 +187,8 @@ class SkyMesh(private val catalog: Catalog, private val relief: Relief, private 
         for (i in 0 until catalog.size) {
             if (catalog.magnitude[i] > limit) break
             val depth = dot(camera, 6, catalog.directions, i)
-            if (depth < 0) continue
-            val k = view.scale / (1 + depth)
+            if (depth < max(0f, view.farthest)) continue
+            val k = view.scale / (view.bend + depth)
             val sx = view.centerX + k * dot(camera, 0, catalog.directions, i)
             val sy = view.centerY - k * dot(camera, 3, catalog.directions, i)
             val far = hypot(sx - x, sy - y)
@@ -209,11 +213,12 @@ class SkyMesh(private val catalog: Catalog, private val relief: Relief, private 
         if (up < -.05f) return BURIED
         val east = matrix[0] * x + matrix[1] * y + matrix[2] * z
         val north = matrix[3] * x + matrix[4] * y + matrix[5] * z
-        return ((asin(up) - relief.ridge(atan2(east, north))) * 400 + .5f).coerceIn(BURIED, 1f)
+        return ((asin(up) - if (open) 0f else relief.ridge(atan2(east, north))) * 400 + .5f).coerceIn(BURIED, 1f)
     }
 
     private fun addLines(view: Viewpoint, matrix: FloatArray) {
         val constellations = catalog.constellations
+        val nearest = max(-.3f, view.farthest)
         for (c in constellations.indices) {
             var front = 4 * starts[c]
             var back = 4 * starts[c + 1]
@@ -228,11 +233,11 @@ class SkyMesh(private val catalog: Catalog, private val relief: Relief, private 
                     val y = catalog.directions[3 * star + 1]
                     val z = catalog.directions[3 * star + 2]
                     val depth = camera[6] * x + camera[7] * y + camera[8] * z
-                    if (depth < -.3f) {
+                    if (depth < nearest) {
                         known = false
                         continue
                     }
-                    val k = view.scale / (1 + depth)
+                    val k = view.scale / (view.bend + depth)
                     val x1 = view.centerX + k * (camera[0] * x + camera[1] * y + camera[2] * z)
                     val y1 = view.centerY - k * (camera[3] * x + camera[4] * y + camera[5] * z)
                     val up1 = matrix[6] * x + matrix[7] * y + matrix[8] * z

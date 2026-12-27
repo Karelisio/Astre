@@ -1,9 +1,16 @@
 package com.karelisio.astre.ui
 
+import android.Manifest
 import android.animation.ValueAnimator
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.view.HapticFeedbackConstants
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
@@ -30,6 +37,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -60,6 +68,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -73,6 +82,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -97,6 +107,7 @@ import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -108,11 +119,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.karelisio.astre.Link
 import com.karelisio.astre.R
 import com.karelisio.astre.astro.Target
+import com.karelisio.astre.astro.isIn
 import com.karelisio.astre.data.Settings
 import com.karelisio.astre.data.Spot
 import com.karelisio.astre.sky.Compass
@@ -128,16 +142,19 @@ import kotlin.math.abs
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Le ciel en temps réel : suit le téléphone grâce à la boussole, et les doigts. `onSpot`, `onRedNight`, `onAlerts` et `onCloudLimit`
- * enregistrent un choix dans les réglages.
+ * Le ciel en temps réel : suit le téléphone grâce à la boussole, et les doigts. `onSpot`, `onRedNight`, `onAlerts`, `onCloudLimit` et
+ * `onAligned` enregistrent un choix dans les réglages. `link` : ce qu'il faut montrer, venu du dehors ; `onLinked` le retire.
  */
 @Composable
 fun SkyScreen(
     state: SkyState, compass: Compass, settings: Settings, onSpot: (Spot) -> Unit, onRedNight: (Boolean) -> Unit, onAlerts: (Boolean) -> Unit, onCloudLimit: (Int) -> Unit,
+    onAligned: () -> Unit = {}, link: Link? = null, onLinked: () -> Unit = {},
 ) {
     val spot = settings.spot
     val view = LocalView.current
@@ -170,11 +187,67 @@ fun SkyScreen(
     var searching by rememberSaveable { mutableStateOf(false) }
     var tonight by rememberSaveable { mutableStateOf(false) }
     val page = remember { MutableTransitionState(tonight) }.apply { targetState = tonight }
+    var camera by remember { mutableStateOf(false) }
+    var trouble by remember { mutableStateOf<CameraTrouble?>(null) }
+    val context = LocalContext.current
+    val activity = LocalActivity.current
+    fun openCamera() {
+        trouble = null
+        // L'image suit le téléphone : le ciel aussi.
+        state.pilot.follow()
+        camera = true
+    }
+    val permission = rememberLauncherForActivityResult(RequestPermission()) { granted ->
+        if (granted) openCamera()
+        else trouble = if (activity?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) == true) CameraTrouble.REFUSED else CameraTrouble.BLOCKED
+    }
+    fun mayFilm() = context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    fun askCamera() = if (mayFilm()) openCamera() else permission.launch(Manifest.permission.CAMERA)
+    LifecycleResumeEffect(trouble) {
+        // De retour des réglages, l'autorisation accordée.
+        if ((trouble == CameraTrouble.REFUSED || trouble == CameraTrouble.BLOCKED) && mayFilm()) openCamera()
+        onPauseOrDispose {}
+    }
+    LaunchedEffect(link) {
+        if (link == null) return@LaunchedEffect
+        // Rien ne doit cacher ce qu'on vient voir.
+        choosingPlace = link == Link.Place
+        choosingDate = false
+        searching = false
+        camera = false
+        trouble = null
+        tonight = link == Link.Tonight
+        if (link is Link.Visit && link.target?.isIn(state.assets.catalog) != false) {
+            // L'orbite se relit d'abord : sans elle, l'ISS n'est nulle part.
+            if (link.target == Target.Iss) withTimeoutOrNull(2000) { snapshotFlow { state.orbit }.first { it != null } }
+            state.visit(link.target, link.epochMillis)
+        }
+        onLinked()
+    }
+    val filming = camera && !tonight
     SkyContent(
         state, canFollow = canFollow, needsCalibration = compass.needsCalibration, placeName = spot?.name,
         onPlace = { choosingPlace = true }, onDate = { choosingDate = true }, onRedNight = onRedNight, onSearch = { searching = true },
         onTonight = { tonight = true }, hidden = { page.isIdle && page.currentState },
+        camera = CameraChoice(
+            filming, hint = !settings.aligned, onChange = { if (it) askCamera() else camera = false }, onAligned = onAligned,
+            image = {
+                CameraImage(filming, state.immersion) {
+                    camera = false
+                    trouble = it
+                }
+            },
+        ),
     )
+    trouble?.let { shown ->
+        CameraSheet(shown, state.animate, onAction = {
+            if (shown == CameraTrouble.BLOCKED) context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+            else {
+                trouble = null
+                askCamera()
+            }
+        }, onDismiss = { trouble = null })
+    }
     if (choosingPlace) PlaceSheet(spot, onSpot, onDismiss = { choosingPlace = false })
     if (searching) SearchSheet(state, onTarget = state::select, onDismiss = { searching = false })
     if (choosingDate) DateDialog(state, onDismiss = { choosingDate = false })
@@ -185,7 +258,7 @@ fun SkyScreen(
     ) {
         val back = predictiveBack(tonight) { tonight = false }
         TonightScreen(
-            state, AlertChoice(settings.alerts, settings.cloudLimit, onAlerts, onCloudLimit),
+            state, AlertChoice(settings.alerts, settings.cloudLimit, onAlerts, onCloudLimit, if (spot == null) ({ choosingPlace = true }) else null),
             onVisit = { target, epochMillis ->
                 tonight = false
                 state.visit(target, epochMillis)
@@ -213,6 +286,7 @@ internal fun SkyContent(
     onSearch: () -> Unit,
     onTonight: () -> Unit = {},
     hidden: () -> Boolean = { false },
+    camera: CameraChoice = CameraChoice(false),
 ) {
     val density = LocalDensity.current
     val redNight = LocalRedNight.current
@@ -228,6 +302,8 @@ internal fun SkyContent(
         if (target != null) view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
         state.select(target)
     }
+    val align by rememberUpdatedState(camera.onAligned)
+    val filming by remember(state, camera.on) { derivedStateOf { camera.on || state.immersion.amount > 0 } }
     CardScaffold(state, portraits, onGuide = {
         view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
         state.guide()
@@ -235,9 +311,10 @@ internal fun SkyContent(
         // Les gestes du ciel sont sur le parent : l'habillage prend d'abord les siens, le reste déplace le ciel.
         BoxWithConstraints(
             Modifier.fillMaxSize().pointerInput(state, painter) {
-                skyGestures(state) { if (!state.guiding) choose(painter.pick(state.view, state.ephemeris.sky, it.x, it.y)) }
+                skyGestures(state, onAlign = { align() }) { if (!state.guiding) choose(painter.pick(state.view, state.ephemeris.sky, it.x, it.y)) }
             },
         ) {
+            if (filming) CameraLayer(state.immersion, camera.image)
             Canvas(Modifier.fillMaxSize().semantics { contentDescription = description }) {
                 if (hidden()) return@Canvas
                 state.view.resize(size.width, size.height)
@@ -245,15 +322,29 @@ internal fun SkyContent(
                 painter.selected = state.selection
                 painter.aimed = state.locked
                 painter.pass = state.pass
-                drawIntoCanvas { painter.draw(it.nativeCanvas, state.view, state.ephemeris, state.shownPlace, state.epochMillis, state.frameNanos) }
+                drawIntoCanvas { painter.draw(it.nativeCanvas, state.view, state.ephemeris, state.shownPlace, state.epochMillis, state.frameNanos, state.immersion.amount) }
             }
             val target = state.selection
             if (state.guiding && target != null) GuideSight(state, Modifier.fillMaxSize())
             val back = predictiveBack(state.guiding, state::stopGuiding)
+            PredictiveBackHandler(camera.on && target == null) { events ->
+                events.collect {}
+                camera.onChange(false)
+            }
+            // Rendre la vue au téléphone ou, sur l'image, oublier le recalage.
+            val side: @Composable () -> Unit = {
+                FollowButton(state, canFollow)
+                Realign(state, camera.on)
+            }
+            val toolbar: @Composable () -> Unit = { SkyToolbar(canFollow, camera, arcOpen, { arcOpen = it }, onRedNight, onSearch, onTonight) }
+            val hint: @Composable () -> Unit = {
+                val ready by remember(state) { derivedStateOf { state.immersion.amount == 1f } }
+                Appearing(camera.on && camera.hint && ready) { AlignHint(state.animate, camera.onAligned, Modifier.padding(bottom = 12.dp)) }
+            }
             val guide: @Composable () -> Unit = {
                 if (target != null) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        FollowButton(state, canFollow, Modifier.padding(bottom = 12.dp))
+                        Box(Modifier.padding(bottom = 12.dp)) { side() }
                         GuideCard(state, target, portraits, onStop = { state.select(null) }, onCard = state::stopGuiding, Modifier.widthIn(max = 480.dp).graphicsLayer {
                             translationY = back.value * 60.dp.toPx()
                             alpha = 1 - .5f * back.value
@@ -276,7 +367,14 @@ internal fun SkyContent(
                     ) {
                         Column(Modifier.covers(covered, 1), Arrangement.spacedBy(12.dp)) {
                             Appearing(calibrating) { Box(Modifier.widthIn(max = 380.dp)) { CalibrationCard(state.animate) } }
-                            if (state.guiding) guide() else Appearing(target == null) { SkyToolbar(state, canFollow, arcOpen, { arcOpen = it }, onRedNight, onSearch, onTonight) }
+                            hint()
+                            if (state.guiding) guide()
+                            else Appearing(target == null) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    toolbar()
+                                    side()
+                                }
+                            }
                         }
                         if (target == null) TimeArea(state, arcOpen, onDate, Modifier.width(400.dp).covers(covered, 2))
                     }
@@ -288,9 +386,10 @@ internal fun SkyContent(
                         Appearing(calibrating) { Box(Modifier.padding(bottom = 12.dp)) { CalibrationCard(state.animate) } }
                         if (state.guiding) guide()
                         else {
-                            TimeArea(state, arcOpen, onDate, Modifier.widthIn(max = 440.dp))
+                            hint()
+                            TimeArea(state, arcOpen, onDate, Modifier.widthIn(max = 440.dp), side)
                             Spacer(Modifier.height(12.dp))
-                            SkyToolbar(state, canFollow, arcOpen, { arcOpen = it }, onRedNight, onSearch, onTonight)
+                            toolbar()
                         }
                     }
                 }
@@ -434,26 +533,21 @@ private fun PlaceButton(name: String?, onClick: () -> Unit) {
     }
 }
 
-/** L'arc du temps et, dès qu'on s'écarte du présent, « Maintenant ». */
+/** L'arc du temps et, dès qu'on s'écarte du présent, « Maintenant », avec `side` à côté. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun TimeArea(state: SkyState, open: Boolean, onDate: () -> Unit, modifier: Modifier) {
+private fun TimeArea(state: SkyState, open: Boolean, onDate: () -> Unit, modifier: Modifier, side: @Composable () -> Unit = {}) {
     val motion = MaterialTheme.motionScheme
     val view = LocalView.current
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Appearing(state.shifted) {
-            FilledTonalButton(
-                onClick = {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), itemVerticalAlignment = Alignment.CenterVertically) {
+            Appearing(state.shifted) {
+                SkyButton(R.drawable.ic_now, R.string.time_now) {
                     view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                     state.returnToNow()
-                },
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Icon(painterResource(R.drawable.ic_now), null, Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.time_now), style = MaterialTheme.typography.titleSmall)
+                }
             }
+            side()
         }
         AnimatedVisibility(
             open,
@@ -463,10 +557,32 @@ private fun TimeArea(state: SkyState, open: Boolean, onDate: () -> Unit, modifie
     }
 }
 
-/** Les commandes. Les réglages viendront s'ajouter à la barre. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SkyToolbar(state: SkyState, canFollow: Boolean, arcOpen: Boolean, onArc: (Boolean) -> Unit, onRedNight: (Boolean) -> Unit, onSearch: () -> Unit, onTonight: () -> Unit) {
+private fun SkyButton(@DrawableRes icon: Int, @StringRes label: Int, onClick: () -> Unit) {
+    FilledTonalButton(onClick, ButtonDefaults.shapes(), Modifier.heightIn(min = 48.dp)) {
+        Icon(painterResource(icon), null, Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(label), style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+/** Annule le décalage posé au doigt sur l'image. */
+@Composable
+private fun Realign(state: SkyState, filming: Boolean) {
+    val view = LocalView.current
+    Appearing(filming && state.pilot.corrected) {
+        SkyButton(R.drawable.ic_realign, R.string.camera_realign) {
+            view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+            state.pilot.realign()
+        }
+    }
+}
+
+/** Les commandes. Il y reste la place d'un sixième bouton, les réglages, sur un écran de 360 dp : rien d'autre à côté en portrait. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SkyToolbar(canFollow: Boolean, camera: CameraChoice, arcOpen: Boolean, onArc: (Boolean) -> Unit, onRedNight: (Boolean) -> Unit, onSearch: () -> Unit, onTonight: () -> Unit) {
     val view = LocalView.current
     val redNight = LocalRedNight.current
     fun toggled(on: Boolean) = view.performHapticFeedback(
@@ -474,40 +590,45 @@ private fun SkyToolbar(state: SkyState, canFollow: Boolean, arcOpen: Boolean, on
         if (Build.VERSION.SDK_INT < 34) HapticFeedbackConstants.CONTEXT_CLICK
         else if (on) HapticFeedbackConstants.TOGGLE_ON else HapticFeedbackConstants.TOGGLE_OFF,
     )
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        HorizontalFloatingToolbar(
-            expanded = true,
-            colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
-                toolbarContainerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .88f),
-            ),
-            expandedShadowElevation = 0.dp,
-        ) {
-            IconButton(onSearch, IconButtonDefaults.shapes(), Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search), tint = MaterialTheme.colorScheme.onSurface)
-            }
-            Spacer(Modifier.width(4.dp))
-            IconButton(onTonight, IconButtonDefaults.shapes(), Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_tonight), stringResource(R.string.tonight), tint = MaterialTheme.colorScheme.onSurface)
-            }
-            Spacer(Modifier.width(4.dp))
-            ToolbarToggle(arcOpen, R.drawable.ic_arc, R.string.time_arc) {
-                toggled(it)
-                onArc(it)
-            }
-            Spacer(Modifier.width(4.dp))
-            ToolbarToggle(redNight, R.drawable.ic_red_night, R.string.red_night) {
-                toggled(it)
-                onRedNight(it)
-            }
+    HorizontalFloatingToolbar(
+        expanded = true,
+        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
+            toolbarContainerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .88f),
+        ),
+        expandedShadowElevation = 0.dp,
+    ) {
+        IconButton(onSearch, IconButtonDefaults.shapes(), Modifier.size(48.dp)) {
+            Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search), tint = MaterialTheme.colorScheme.onSurface)
         }
-        FollowButton(state, canFollow, Modifier.padding(start = 12.dp))
+        Spacer(Modifier.width(4.dp))
+        IconButton(onTonight, IconButtonDefaults.shapes(), Modifier.size(48.dp)) {
+            Icon(painterResource(R.drawable.ic_tonight), stringResource(R.string.tonight), tint = MaterialTheme.colorScheme.onSurface)
+        }
+        Spacer(Modifier.width(4.dp))
+        // Sans capteur, l'image ne dirait pas où elle regarde.
+        if (canFollow) {
+            ToolbarToggle(camera.on, R.drawable.ic_camera, R.string.camera) {
+                toggled(it)
+                camera.onChange(it)
+            }
+            Spacer(Modifier.width(4.dp))
+        }
+        ToolbarToggle(arcOpen, R.drawable.ic_arc, R.string.time_arc) {
+            toggled(it)
+            onArc(it)
+        }
+        Spacer(Modifier.width(4.dp))
+        ToolbarToggle(redNight, R.drawable.ic_red_night, R.string.red_night) {
+            toggled(it)
+            onRedNight(it)
+        }
     }
 }
 
 /** Rend la vue au téléphone. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun FollowButton(state: SkyState, canFollow: Boolean, modifier: Modifier) {
+private fun FollowButton(state: SkyState, canFollow: Boolean) {
     val view = LocalView.current
     Appearing(canFollow && !state.pilot.following) {
         FloatingToolbarDefaults.VibrantFloatingActionButton(
@@ -515,7 +636,7 @@ private fun FollowButton(state: SkyState, canFollow: Boolean, modifier: Modifier
                 view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                 state.pilot.follow()
             },
-            modifier = modifier.size(64.dp),
+            modifier = Modifier.size(64.dp),
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         ) { Icon(painterResource(R.drawable.ic_follow), stringResource(R.string.follow_phone)) }
@@ -544,6 +665,15 @@ private fun Appearing(visible: Boolean, content: @Composable () -> Unit) {
         enter = scaleIn(motion.defaultSpatialSpec(), initialScale = .7f) + fadeIn(motion.defaultEffectsSpec()),
         exit = scaleOut(motion.fastSpatialSpec(), targetScale = .7f) + fadeOut(motion.fastEffectsSpec()),
     ) { content() }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CameraSheet(trouble: CameraTrouble, animate: Boolean, onAction: () -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismiss, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))) {
+        RedNightBars()
+        Box(Modifier.verticalScroll(rememberScrollState())) { CameraPanel(trouble, animate, onAction, onDismiss) }
+    }
 }
 
 /** Choix d'une date, à la même heure. */
@@ -575,8 +705,11 @@ private fun DateDialog(state: SkyState, onDismiss: () -> Unit) {
 /** Les positions restent justes bien au-delà, mais celles des étoiles sont figées en 2026. */
 private val YEARS = 1900..2100
 
-/** Un doigt déplace le ciel, avec de l'élan ; deux doigts zooment autour d'eux, sans quitter le suivi du téléphone ; toucher choisit. */
-private suspend fun PointerInputScope.skyGestures(state: SkyState, onTap: (Offset) -> Unit) {
+/**
+ * Un doigt déplace le ciel, avec de l'élan ; deux doigts zooment autour d'eux, sans quitter le suivi du téléphone ; toucher choisit.
+ * Sur l'image de l'appareil photo, le doigt recale le ciel, et `onAlign` est appelé.
+ */
+private suspend fun PointerInputScope.skyGestures(state: SkyState, onAlign: () -> Unit, onTap: (Offset) -> Unit) {
     val pilot = state.pilot
     val tracker = VelocityTracker()
     awaitEachGesture {
@@ -586,6 +719,7 @@ private suspend fun PointerInputScope.skyGestures(state: SkyState, onTap: (Offse
         var pointers = 1
         var dragging = false
         var pinched = false
+        val filming = state.immersion.lens != null && pilot.following
         while (true) {
             val event = awaitPointerEvent()
             val count = event.changes.count { it.pressed }
@@ -603,16 +737,19 @@ private suspend fun PointerInputScope.skyGestures(state: SkyState, onTap: (Offse
                 tracker.addPointerInputChange(change)
                 // Après un zoom en suivi, le doigt qui reste ne doit pas prendre la main.
                 if (!pinched && !dragging) dragging = (change.position - down.position).getDistance() > viewConfiguration.touchSlop
-                if (dragging && from != Offset.Unspecified) pilot.drag(from.x, from.y, to.x, to.y)
+                if (dragging && from != Offset.Unspecified) {
+                    if (filming) pilot.align(from.x, from.y, to.x, to.y) else pilot.drag(from.x, from.y, to.x, to.y)
+                }
             } else if (from != Offset.Unspecified) {
                 pinched = true
-                if (pilot.following) state.view.field /= event.calculateZoom()
+                if (pilot.following) state.immersion.pinch(event.calculateZoom())
                 else pilot.drag(from.x, from.y, to.x, to.y, event.calculateZoom())
                 dragging = !pilot.following
             }
             pointers = count
             event.changes.forEach { it.consume() }
         }
-        if (dragging && pointers == 1) tracker.calculateVelocity().let { pilot.fling(it.x, it.y) }
+        if (dragging && filming) onAlign()
+        else if (dragging && pointers == 1) tracker.calculateVelocity().let { pilot.fling(it.x, it.y) }
     }
 }

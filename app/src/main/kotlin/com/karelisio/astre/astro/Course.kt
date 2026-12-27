@@ -65,7 +65,7 @@ fun course(target: Target, catalog: Catalog, arc: TimeArc, epochMillis: Long): C
 }
 
 /**
- * Le trajet de l'ISS pendant son prochain passage visible ou, s'il n'y en a pas d'ici dix jours, pendant son prochain passage. Sans
+ * Le trajet de l'ISS pendant son prochain passage visible ou, s'il n'y en a pas dans les dix jours, pendant son prochain passage. Sans
  * aucun passage, `pass` est null et le reste ne dit rien.
  */
 fun issCourse(orbit: Orbit?, place: Place, epochMillis: Long): Course {
@@ -85,7 +85,7 @@ fun issCourse(orbit: Orbit?, place: Place, epochMillis: Long): Course {
         if (pass == null) PassageKind.NEVER_UP else PassageKind.RISES_AND_SETS, instant(pass?.rise), Instant.ofEpochMilli((pass?.top ?: top).epochMillis), instant(pass?.set),
         (pass?.top ?: top).altitude, (pass?.top ?: top).azimuth,
     )
-    return Course(Target.Iss, start, end, heights, sun, passage, pass?.sight?.top?.run { Sighting(Instant.ofEpochMilli(epochMillis), altitude, azimuth) }, pass)
+    return Course(Target.Iss, start, end, heights, sun, passage, pass?.sight?.top?.let { Sighting(Instant.ofEpochMilli(it.epochMillis), it.altitude, it.azimuth) }, pass)
 }
 
 private const val SAMPLES = 97

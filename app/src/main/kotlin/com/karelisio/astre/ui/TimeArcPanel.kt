@@ -200,7 +200,7 @@ internal fun TimeArcPanel(state: SkyState, onPickDate: () -> Unit, modifier: Mod
                                 // Aimanté par le présent et par les passages de l'ISS, trop brefs pour être visés, à trois points près.
                                 fun near(epochMillis: Long) = (shape.point(state.arc.fraction(epochMillis)) - shape.point(shape.fraction(at.x, at.y))).getDistance() < 3.dp.toPx()
                                 val now = state.now
-                                val pass = passes.firstOrNull { near(it.sight!!.start.epochMillis) }?.sight?.start?.epochMillis
+                                val pass = state.passes.mapNotNull { it.sight?.start?.epochMillis }.firstOrNull { it > state.arc.start && near(it) }
                                 state.seek(if (near(now) && state.arc.holds(now, state.place)) now else pass ?: time)
                                 if (pass != null && pass != caught) view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                                 caught = pass

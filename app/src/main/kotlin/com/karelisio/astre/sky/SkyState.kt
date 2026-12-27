@@ -58,6 +58,9 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
     val view = Viewpoint()
     val pilot = Pilot(view, animate)
 
+    /** La vue caméra. */
+    val immersion = Immersion(view)
+
     /** Faux quand le téléphone demande de réduire les animations. */
     var animate by pilot::animate
 
@@ -244,8 +247,9 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
     /** Ouvre la fiche d'un astre et emmène le ciel à cette heure-là. */
     fun visit(target: Target?, epochMillis: Long) {
         select(target)
-        // Ce qui a lieu en ce moment se regarde en direct.
-        if (abs(epochMillis - now) < 2 * MINUTE) returnToNow() else travelTo(epochMillis)
+        val wait = epochMillis - now
+        // Ce qui a lieu en ce moment, ou un passage de l'ISS imminent, se regarde en direct.
+        if (abs(wait) < 2 * MINUTE || target == Target.Iss && wait in -7 * MINUTE..30 * MINUTE) returnToNow() else travelTo(epochMillis)
         chase()
     }
 
@@ -354,6 +358,7 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
     /** Avance d'une image. `phone` : voir [Compass.orientation]. */
     fun advance(nanos: Long, phone: FloatArray?) {
         val seconds = elapsed(nanos)
+        immersion.advance(seconds, animate)
         pilot.advance(seconds, phone)
         if (speed > 1) {
             shift += ((speed - 1) * 1000.0 * seconds).toLong()

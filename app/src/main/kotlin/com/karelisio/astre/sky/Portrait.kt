@@ -23,7 +23,7 @@ import kotlin.math.sqrt
  * à plusieurs portraits. Sur fond sombre seulement.
  */
 class PortraitPainter(private val assets: SkyAssets, private val red: Boolean) {
-    private val catalog = assets.catalog
+    internal val catalog = assets.catalog
     private val paint = Paint()
     private val rock by lazy { RuntimeShader(ROCK_SHADER) }
     private val cloud by lazy { RuntimeShader(CLOUD_SHADER).apply { setInputBuffer("rings", strip(512, RingStops, 1.2f, 2.3f)) } }

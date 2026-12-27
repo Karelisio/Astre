@@ -46,6 +46,14 @@ class SkyAssets(context: Context) {
     internal val constellationNames = Array(catalog.constellations.size) { catalog.constellations[it].name.uppercase() }
     internal val grounds = arrayOf("lune", "mars", "mercure").associateWith { context.assets.open("$it.webp").use(BitmapFactory::decodeStream) }
     internal val font: Typeface = context.resources.getFont(R.font.jost)
+
+    companion object {
+        private var shared: SkyAssets? = null
+
+        /** Longs à lire et lourds : les mêmes pour l'appli et son widget. Hors du fil principal. */
+        @Synchronized
+        fun of(context: Context) = shared ?: SkyAssets(context.applicationContext).also { shared = it }
+    }
 }
 
 /** L'or de l'icône. */
@@ -53,6 +61,9 @@ internal const val GOLD = 0xFFD98A
 
 /** Blanc chaud : la lumière du Soleil sur les panneaux de l'ISS. */
 internal const val STATION = 0xFFF0CC
+
+/** Magnitude des étoiles les plus faibles montrées sur l'image de l'appareil photo, même quand le ciel est trop clair pour en voir. */
+private const val CITY_SKY = 4.2f
 
 private val Cardinals = arrayOf("N", "NE", "E", "SE", "S", "SO", "O", "NO")
 
@@ -163,16 +174,21 @@ class SkyPainter(
         background.setFloatUniform("red", if (red) 1f else 0f)
     }
 
-    /** `nanos` : horloge des images, pour les animations. La vue doit avoir la taille du canevas. */
-    fun draw(canvas: Canvas, view: Viewpoint, ephemeris: Ephemeris, place: Place, epochMillis: Long, nanos: Long) {
+    /**
+     * `nanos` : horloge des images, pour les animations. `image` : de 0, tout dessiner, à 1, ne rien peindre sous les tracés, posés sur
+     * l'image de l'appareil photo ; ils s'y montrent même en plein jour. La vue doit avoir la taille du canevas.
+     */
+    fun draw(canvas: Canvas, view: Viewpoint, ephemeris: Ephemeris, place: Place, epochMillis: Long, nanos: Long, image: Float = 0f) {
         val seconds = ((nanos - lastNanos) / 1e9f).coerceIn(0f, .1f)
         lastNanos = nanos
         val sky = ephemeris.sky
         sky.orient(epochMillis, place)
-        mesh.aim(view, sky, ephemeris.faintest)
+        val faintest = ephemeris.faintest + (CITY_SKY - ephemeris.faintest).coerceAtLeast(0f) * image
+        mesh.open = image > .5f
+        mesh.aim(view, sky, faintest)
         // De nuit 1 ; en plein jour, constellations et planètes restent devinées.
-        val ghost = ((ephemeris.faintest + 1) / 4).coerceIn(.34f, 1f)
-        locateBodies(view, sky, ephemeris.faintest, ghost)
+        val ghost = ((faintest + 1) / 4).coerceIn(.34f, 1f)
+        locateBodies(view, sky, faintest, ghost)
         val moonIndex = SolarBody.MOON.ordinal
         // L'horloge du scintillement repart toutes les heures : au-delà, un Float perdrait en finesse.
         val clock = if (animate) nanos % 3_600_000_000_000 / 1e9f else -1f
@@ -186,23 +202,23 @@ class SkyPainter(
             mesh.add(stationX, stationY, shine, if (red) 0xFF0000 else STATION, 1f)
             mesh.add(stationX, stationY, 2.4f * shine, if (red) 0xFF0000 else STATION, .35f)
         }
-        drawBackground(canvas, view, ephemeris)
-        drawLines(canvas, seconds, ghost)
+        if (image < 1) drawBackground(canvas, view, ephemeris, image)
+        drawLines(canvas, seconds, ghost, image)
         trail.draw(canvas, view, epochMillis, seconds, ghost, animate)
         canvas.drawVertices(
             Canvas.VertexMode.TRIANGLES, 6 * mesh.triangles, mesh.vertices, 0, mesh.texture, 0, mesh.colors, 0, null, 0, 0, starPaint,
         )
-        drawBodies(canvas, view, sky)
+        drawBodies(canvas, view, sky, image)
         if (stationAlpha > 0 && !lit) {
             ringPaint.color = shade(if (red) 0xFF0000 else 0xE9EDFF, .8f * stationAlpha)
             ringPaint.strokeWidth = 1.4f * dp
             canvas.drawCircle(stationX, stationY, 4 * dp, ringPaint)
         }
         drawMark(canvas, view, sky, seconds, nanos)
-        shadow = if (ghost < .6f) 0f else 3 * dp
+        shadow = if (ghost < .6f) 0f else (3 + 2 * image) * dp
         labels.begin(seconds)
         for (i in covered.indices) covered[i]?.let { labels.reserve(it.left, it.top, it.right, it.bottom) }
-        drawHorizon(canvas, view)
+        drawHorizon(canvas, view, image)
         drawLabels(canvas, view, sky, ghost)
     }
 
@@ -256,7 +272,7 @@ class SkyPainter(
         return false
     }
 
-    private fun drawBackground(canvas: Canvas, view: Viewpoint, ephemeris: Ephemeris) {
+    private fun drawBackground(canvas: Canvas, view: Viewpoint, ephemeris: Ephemeris, image: Float) {
         val moonIndex = SolarBody.MOON.ordinal
         // Direction de la Lune vers le Soleil : la phase vient de la fraction éclairée, le côté éclairé de la position du Soleil.
         val along = sun[0] * moon[0] + sun[1] * moon[1] + sun[2] * moon[2]
@@ -270,6 +286,7 @@ class SkyPainter(
         val day = ((ephemeris.sunAltitude + 5) / 12).coerceIn(0f, 1f)
         background.setFloatUniform("center", view.centerX, view.centerY)
         background.setFloatUniform("scale", view.scale)
+        background.setFloatUniform("bend", view.bend)
         background.setFloatUniform("toSky", view.axes)
         background.setFloatUniform("toEquator", mesh.camera)
         background.setFloatUniform("sun", sun)
@@ -289,22 +306,32 @@ class SkyPainter(
             background.setInputBuffer("light", ephemeris.light)
         }
         backgroundPaint.shader = background
+        backgroundPaint.alpha = (255 * (1 - image)).toInt()
         canvas.drawPaint(backgroundPaint)
     }
 
-    private fun drawLines(canvas: Canvas, seconds: Float, ghost: Float) {
+    private fun drawLines(canvas: Canvas, seconds: Float, ghost: Float, image: Float) {
         val ease = if (animate) 1 - exp(-seconds / .25f) else 1f
-        val ink = if (red) 0xE00000 else if (ghost < .6f) 0xFFFFFF else 0xA9BCF5
+        val ink = if (red) 0xE00000 else if (ghost < .6f) 0xFFFFFF else if (image > .5f) 0xD6E0FF else 0xA9BCF5
         val chosen = (selected as? Target.Figure)?.index ?: focus
         for (c in glow.indices) {
             glow[c] += ((if (c == chosen) 1f else 0f) - glow[c]) * ease
-            val strength = max(rankStrength(catalog.constellations[c].rank), glow[c]) * ghost * (.27f + .33f * glow[c])
+            val strength = max(rankStrength(catalog.constellations[c].rank), glow[c]) * ghost * (.27f + .33f * glow[c] + .33f * image)
             if (strength < .01f) continue
+            if (image > 0) shadeLines(canvas, mesh.lines, 4 * mesh.starts[c], 4 * mesh.visible[c], strength * image)
             linePaint.color = if (selected != null && c == chosen) shade(if (red) 0xFF0000 else GOLD, .85f * glow[c] * ghost) else shade(ink, strength)
             canvas.drawLines(mesh.lines, 4 * mesh.starts[c], 4 * mesh.visible[c], linePaint)
             linePaint.color = shade(ink, strength * .4f)
             canvas.drawLines(mesh.lines, 4 * (mesh.starts[c + 1] - mesh.buried[c]), 4 * mesh.buried[c], linePaint)
         }
+    }
+
+    /** Un liseré sombre détache les traits d'une image claire. */
+    private fun shadeLines(canvas: Canvas, lines: FloatArray, from: Int, count: Int, strength: Float) {
+        linePaint.color = shade(0, .42f * strength)
+        linePaint.strokeWidth = 3.6f * dp
+        canvas.drawLines(lines, from, count, linePaint)
+        linePaint.strokeWidth = 1.1f * dp
     }
 
     /** Les constellations discrètes n'arrivent qu'en zoomant. */
@@ -314,15 +341,20 @@ class SkyPainter(
         else -> ((mesh.zoom - 1.3f) / .4f).coerceIn(0f, 1f)
     }
 
-    private fun drawBodies(canvas: Canvas, view: Viewpoint, sky: Sky) {
+    private fun drawBodies(canvas: Canvas, view: Viewpoint, sky: Sky, image: Float) {
         for (i in bodyNames.indices) {
             if (bodyAlpha[i] < .01f) continue
             val radius = bodyRadius[i]
             if (i < SolarBody.MERCURY.ordinal) {
-                // Le fond dessine le Soleil et la Lune ; sous l'horizon, il n'en reste que le contour.
-                ringPaint.color = shade(if (red) 0xFF0000 else BodyColors[i], .5f * (1 - bodyAlpha[i]))
-                ringPaint.strokeWidth = dp
-                canvas.drawCircle(bodyX[i], bodyY[i], radius, ringPaint)
+                // Le fond dessine le Soleil et la Lune ; sous l'horizon, il n'en reste que le contour. Sur l'image, il entoure les vrais.
+                if (image > 0) {
+                    ringPaint.color = shade(0, .4f * image * bodyAlpha[i])
+                    ringPaint.strokeWidth = 4.5f * dp
+                    canvas.drawCircle(bodyX[i], bodyY[i], radius + 4 * dp * image, ringPaint)
+                }
+                ringPaint.color = shade(if (red) 0xFF0000 else BodyColors[i], max(.5f * (1 - bodyAlpha[i]), image * bodyAlpha[i]))
+                ringPaint.strokeWidth = (1 + image) * dp
+                canvas.drawCircle(bodyX[i], bodyY[i], radius + 4 * dp * image, ringPaint)
                 continue
             }
             val color = shade(if (red) 0xFF0000 else BodyColors[i], bodyAlpha[i])
@@ -333,7 +365,7 @@ class SkyPainter(
                 val y = sky.directions[3 * i + 1] + .01f * SaturnPole[1]
                 val z = sky.directions[3 * i + 2] + .01f * SaturnPole[2]
                 val c = mesh.camera
-                val k = view.scale / (1 + c[6] * x + c[7] * y + c[8] * z)
+                val k = view.scale / (view.bend + c[6] * x + c[7] * y + c[8] * z)
                 val toPoleX = view.centerX + k * (c[0] * x + c[1] * y + c[2] * z) - bodyX[i]
                 val toPoleY = view.centerY - k * (c[3] * x + c[4] * y + c[5] * z) - bodyY[i]
                 // Anneaux A et B, de 1,5 à 2,3 rayons.
@@ -425,7 +457,7 @@ class SkyPainter(
     }
 
     /** Horizon gradué comme un instrument, avec les points cardinaux. */
-    private fun drawHorizon(canvas: Canvas, view: Viewpoint) {
+    private fun drawHorizon(canvas: Canvas, view: Viewpoint, image: Float) {
         var count = 0
         for (i in 0 until 72) {
             val a = i * 5 / DEGREES
@@ -447,7 +479,8 @@ class SkyPainter(
             ticks[count++] = x - (view.y - y) * size
             ticks[count++] = y + (view.x - x) * size
         }
-        linePaint.color = shade(if (red) 0xFF0000 else 0xE6ECFF, .3f)
+        if (image > 0) shadeLines(canvas, ticks, 0, count, image)
+        linePaint.color = shade(if (red) 0xFF0000 else 0xE6ECFF, .3f + .5f * image)
         canvas.drawLines(ticks, 0, count, linePaint)
         for (i in 0 until 8) {
             val a = i * 45 / DEGREES
@@ -463,7 +496,7 @@ class SkyPainter(
             val cy = y + cos(angle) * depth * .7f
             val id = catalog.size + bodyNames.size + constellationWidths.size + i
             val alpha = labels.place(id, cx - 10 * dp, cy - 8 * dp, cx + 10 * dp, cy + 8 * dp, if (i % 2 == 0) .95f else .7f)
-            text.color = shade(if (red) 0xFF0000 else if (i == 0) 0xF5BE4F else 0xE6ECFF, alpha)
+            text.ink(if (red) 0xFF0000 else if (i == 0) 0xF5BE4F else 0xE6ECFF, alpha, if (image > .5f) shadow else 0f)
             canvas.withRotation(angle * DEGREES, x, y) {
                 canvas.drawText(Cardinals[i], x, y + depth, text)
             }
@@ -476,7 +509,7 @@ class SkyPainter(
         val star = if (chosen is Target.Star) chosen.index else -1
         if (star >= 0) drawStarName(canvas, view, sky, star, 9f, true)
         for (i in bodyNames.indices) if (bodyAlpha[i] > 0) {
-            val gap = bodyRadius[i] * (if (i == SolarBody.SATURN.ordinal) 2.4f else 1f) + (if (chosen is Target.Body && chosen.index == i) MARK else 6) * dp
+            val gap = bodyRadius[i] * (if (i == SolarBody.SATURN.ordinal) 2.4f else 1f) + (if (chosen is Target.Body && chosen.index == i) MARK else if (mesh.open && i <= SolarBody.MOON.ordinal) 13 else 6) * dp
             val alpha = placeBeside(view, catalog.size + i, bodyX[i], bodyY[i], gap, bodyWidths[i], bodyText, if (aimed && chosen is Target.Body && chosen.index == i) 0f else bodyAlpha[i].coerceAtLeast(.45f))
             if (alpha < .01f) continue
             bodyText.ink(if (red) 0xFF0000 else if (ghost < .6f) 0xFFFFFF else BodyColors[i], alpha)
@@ -524,15 +557,17 @@ class SkyPainter(
         val y = catalog.directions[3 * i + 1]
         val z = catalog.directions[3 * i + 2]
         val depth = c[6] * x + c[7] * y + c[8] * z
-        if (depth < 0) return
-        val k = view.scale / (1 + depth)
+        if (depth < max(0f, view.farthest)) return
+        val k = view.scale / (view.bend + depth)
         val sx = view.centerX + k * (c[0] * x + c[1] * y + c[2] * z)
         val sy = view.centerY - k * (c[3] * x + c[4] * y + c[5] * z)
         if (sx < 0 || sy < 0 || sx > view.width || sy > view.height) return
         val up = sky.matrix[6] * x + sky.matrix[7] * y + sky.matrix[8] * z
         val seen = ((mesh.limit - magnitude) / 1.5f).coerceIn(0f, 1f)
         val unnamed = if (assets.isProper[i]) 1f else (mesh.zoom - 2).coerceIn(0f, 1f)
-        val wanted = if (marked) (if (aimed) 0f else 1f) else ((reach - magnitude) / .25f).coerceAtMost(1f) * seen * unnamed * mesh.clearance(sky.matrix, x, y, z, up)
+        // Sur une image, un nom à demi effacé serait illisible : il y est ou n'y est pas.
+        val near = ((reach - magnitude) / .25f).coerceAtMost(1f)
+        val wanted = if (marked) (if (aimed) 0f else 1f) else (if (!mesh.open) near else if (near < .5f) 0f else 1f) * seen * unnamed * mesh.clearance(sky.matrix, x, y, z, up)
         val gap = if (marked) (MARK + markBody(magnitude)) * dp else (7 + (2.2f - magnitude).coerceAtLeast(0f) * 1.6f + mesh.zoom) * dp
         if (starWidths[i] == 0f) starWidths[i] = starText.measureText(name)
         val width = starWidths[i]
@@ -587,7 +622,7 @@ class SkyPainter(
             val wanted = max(rankStrength(rank), glow[i]) * ghost * mesh.clearance(m, x, y, z, up).coerceAtLeast(.4f) * inside
             val alpha = labels.place(catalog.size + bodyNames.size + i, left, view.y - half, right, view.y + half, wanted)
             if (alpha < .01f) continue
-            constellationText.ink(if (red) 0xC00000 else if (ghost < .6f) 0xFFFFFF else 0xAFC0FA, alpha * (.62f + .38f * glow[i]))
+            constellationText.ink(if (red) 0xC00000 else if (ghost < .6f || mesh.open) 0xFFFFFF else 0xAFC0FA, alpha * if (mesh.open) .8f + .2f * glow[i] else .62f + .38f * glow[i])
             canvas.drawText(assets.constellationNames[i], left, view.y + .35f * constellationText.textSize, constellationText)
         }
     }
@@ -602,7 +637,7 @@ class SkyPainter(
     private fun edge(left: Float, right: Float, view: Viewpoint) =
         (min(left, view.width - right) / (12 * dp)).coerceIn(0f, 1f)
 
-    private fun Paint.ink(rgb: Int, alpha: Float) {
+    private fun Paint.ink(rgb: Int, alpha: Float, shadow: Float = this@SkyPainter.shadow) {
         color = shade(rgb, alpha)
         setShadowLayer(shadow, 0f, 0f, shade(0, .9f * alpha))
     }

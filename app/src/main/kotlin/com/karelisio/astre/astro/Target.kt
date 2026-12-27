@@ -23,6 +23,13 @@ sealed interface Target {
     }
 }
 
+/** Faux pour un rang venu d'ailleurs que le catalogue n'a pas. */
+fun Target.isIn(catalog: Catalog) = when (this) {
+    is Target.Star -> index in 0 until catalog.size
+    is Target.Figure -> index in catalog.constellations.indices
+    else -> true
+}
+
 /** Tableau de directions J2000 où lire la case [Target.index] : voir [Sky.azimuth] et [passage]. */
 fun Target.vectors(catalog: Catalog, sky: Sky): FloatArray = when (this) {
     is Target.Body -> sky.directions

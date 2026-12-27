@@ -4,9 +4,12 @@ import android.Manifest
 import android.app.AlarmManager
 import android.app.Application
 import android.app.NotificationManager
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.WorkManager
@@ -23,6 +26,9 @@ import java.io.File
 import java.io.IOException
 import java.net.UnknownHostException
 import java.time.Instant
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -88,7 +94,6 @@ class AlertsTest {
         store.setSpot(Spot("Grenoble", Grenoble, false))
         store.setAlerts(true)
         store.setCloudLimit(40)
-        store.setHandled(0)
         online.orbit(now)
         Unit
     }
@@ -103,14 +108,13 @@ class AlertsTest {
     @Test
     fun `la decision`() {
         val before = sight.start.epochMillis - LEAD
-        assertEquals(Verdict.SEND, verdict(sight, 10, 40, before, 0))
-        assertEquals(Verdict.SEND, verdict(sight, 40, 40, before, 0))
-        assertEquals(Verdict.CLOUDY, verdict(sight, 41, 40, before, 0))
-        assertEquals(Verdict.SEND, verdict(sight, 41, 60, before, 0))
-        assertEquals("météo inconnue", Verdict.SEND, verdict(sight, null, 40, before, 0))
-        assertEquals("encore visible", Verdict.SEND, verdict(sight, 10, 40, sight.end.epochMillis - 1, 0))
-        assertEquals(Verdict.OVER, verdict(sight, 10, 40, sight.end.epochMillis, 0))
-        assertEquals("même passage, orbite plus fraîche", Verdict.DONE, verdict(sight, 10, 40, before, sight.start.epochMillis + 30_000))
+        assertEquals(Verdict.SEND, verdict(sight, 10, 40, before))
+        assertEquals(Verdict.SEND, verdict(sight, 40, 40, before))
+        assertEquals(Verdict.CLOUDY, verdict(sight, 41, 40, before))
+        assertEquals(Verdict.SEND, verdict(sight, 41, 60, before))
+        assertEquals("météo inconnue", Verdict.SEND, verdict(sight, null, 40, before))
+        assertEquals("encore visible", Verdict.SEND, verdict(sight, 10, 40, sight.end.epochMillis - 1))
+        assertEquals(Verdict.OVER, verdict(sight, 10, 40, sight.end.epochMillis))
     }
 
     @Test
@@ -146,7 +150,7 @@ class AlertsTest {
         alerts.ring()
         val shown = notifications.allNotifications.single()
         assertTrue(shown.extras.getCharSequence("android.text").toString(), "Ciel dégagé prévu à Grenoble" in shown.extras.getCharSequence("android.text").toString())
-        assertEquals(sight.start.epochMillis, shadowOf(shown.contentIntent).savedIntent.getLongExtra(EXTRA_PASS, 0))
+        assertEquals(sight.start.epochMillis, shadowOf(shown.contentIntent).savedIntent.getLongExtra("heure", 0))
         assertTrue(alarm()!! > sight.end.epochMillis)
         notifications.setNotificationsEnabled(true)
         context.getSystemService(NotificationManager::class.java).cancelAll()
@@ -157,13 +161,33 @@ class AlertsTest {
     }
 
     @Test
+    fun `deux alarmes a la fois n'annoncent qu'une fois`() = runBlocking<Unit> {
+        now = sight.start.epochMillis - LEAD
+        val wins = (0..3).map { async(Dispatchers.Default) { store.claim(sight.start.epochMillis + it * 30_000, 20 * MINUTE) } }.awaitAll()
+        assertEquals("une orbite plus fraîche ne change pas le passage", 1, wins.count { it })
+        context.store.edit { it.remove(longPreferencesKey("alertes_dernier")) }
+        // Une notification du même numéro remplacerait l'autre sans se voir : on compte les envois.
+        var sent = 0
+        val counting = object : ContextWrapper(context) {
+            override fun getSystemService(name: String): Any? {
+                if (name == Context.NOTIFICATION_SERVICE) sent++
+                return super.getSystemService(name)
+            }
+        }
+        val twice = Alerts(counting, online) { now }
+        listOf(async(Dispatchers.Default) { twice.ring() }, async(Dispatchers.Default) { twice.ring() }).awaitAll()
+        assertEquals(1, sent)
+        assertEquals(1, notifications.size())
+    }
+
+    @Test
     fun `couvert, rien, meteo inconnue, alerte`() = runBlocking<Unit> {
         now = sight.start.epochMillis - LEAD
         cover = 90
         alerts.ring()
         assertEquals(0, notifications.size())
         assertEquals(sight.start.epochMillis, store.settings.first().handled)
-        store.setHandled(0)
+        context.store.edit { it.remove(longPreferencesKey("alertes_dernier")) }
         folder.root.listFiles()!!.filter { "nuages" in it.name }.forEach { it.delete() }
         cover = null
         alerts.ring()
@@ -195,8 +219,8 @@ class AlertsTest {
     fun `le systeme previent, tout est reprogramme`() = runBlocking<Unit> {
         for (action in listOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED)) {
             val receivers = context.packageManager.queryBroadcastReceivers(Intent(action).setPackage(context.packageName), 0)
-            assertEquals(action, AlertReceiver::class.java.name, receivers.single().activityInfo.name)
-            assertFalse(receivers.single().activityInfo.exported)
+            // Glance et WorkManager ont les leurs.
+            assertFalse(action, receivers.single { it.activityInfo.name == AlertReceiver::class.java.name }.activityInfo.exported)
         }
         AlertReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
         // Aucune orbite dans les vrais fichiers de l'appli : le travail de fond est posé, pas l'alarme.

@@ -10,6 +10,13 @@ import com.karelisio.astre.astro.Outlook
 import com.karelisio.astre.astro.SkyQuality
 import com.karelisio.astre.astro.Tonight
 import com.karelisio.astre.astro.name
+import com.karelisio.astre.astro.NightEvent
+import com.karelisio.astre.astro.Shower
+import com.karelisio.astre.astro.SolarBody
+import com.karelisio.astre.astro.Target
+import com.karelisio.astre.astro.describeDirection
+import com.karelisio.astre.astro.heading
+import com.karelisio.astre.astro.path
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -48,7 +55,7 @@ private fun Outlook.reign(star: String, resources: Resources): String {
 
 /** Ce qui complète la phrase : la Lune, puis la suite quand le ciel est mauvais ou inconnu. */
 internal fun Tonight.details(resources: Resources): String {
-    val moonText = if (moon == MoonPhase.NEW) resources.getString(R.string.tonight_moon_dark, moon.label) else resources.getString(R.string.tonight_moon, moon.label, (100 * moonLit).roundToInt())
+    val moonText = if (moon == MoonPhase.NEW) resources.getString(R.string.tonight_moon_dark, moon.sentence) else resources.getString(R.string.tonight_moon, moon.sentence, (100 * moonLit).roundToInt())
     val next = when (outlook.quality) {
         SkyQuality.OVERCAST, SkyQuality.PARTLY -> outlook.nextClear?.let { resources.getString(R.string.tonight_next_clear, eveningOf(it)) } ?: resources.getString(R.string.tonight_no_clear)
         SkyQuality.UNKNOWN -> resources.getString(R.string.tonight_no_weather)
@@ -92,3 +99,31 @@ internal fun nightDates(resources: Resources, evening: Long): String {
 
 /** Un nombre honnête : 87 devient « 90 », 12 devient « 12 ». */
 internal fun roundRate(rate: Float) = (if (rate < 15) rate.roundToInt() else (rate / 10).roundToInt() * 10).toString()
+
+/** La constellation d'où semble venir cette pluie. */
+internal fun Shower.home(catalog: Catalog): Target.Figure = Target.Figure(catalog.constellations.indexOfFirst { it.symbol == symbol })
+
+internal fun NightEvent.target(catalog: Catalog): Target = when (this) {
+    is NightEvent.Best -> target
+    is NightEvent.MoonRise, is NightEvent.MoonSet -> Target.Body(SolarBody.MOON)
+    is NightEvent.Station -> Target.Iss
+    is NightEvent.Meteors -> peak.shower.home(catalog)
+}
+
+internal fun NightEvent.isOver(now: Long) = (if (this is NightEvent.Station) sight.end.epochMillis else epochMillis + 15 * MINUTE) < now
+
+internal fun NightEvent.title(resources: Resources, catalog: Catalog): String = when (this) {
+    is NightEvent.Best -> target.name(catalog)
+    is NightEvent.MoonRise -> resources.getString(R.string.tonight_moonrise)
+    is NightEvent.MoonSet -> resources.getString(R.string.tonight_moonset)
+    is NightEvent.Station -> resources.getString(R.string.tonight_iss)
+    is NightEvent.Meteors -> resources.getString(R.string.tonight_meteors, peak.shower.label)
+}
+
+/** Où regarder, et combien de temps. */
+internal fun NightEvent.text(resources: Resources): String = when (this) {
+    is NightEvent.Best -> describeDirection(azimuth, altitude).replaceFirstChar(Char::uppercase)
+    is NightEvent.MoonRise, is NightEvent.MoonSet -> heading(azimuth).replaceFirstChar(Char::uppercase)
+    is NightEvent.Station -> resources.getString(R.string.tonight_iss_text, durationText(sight.duration), sight.path())
+    is NightEvent.Meteors -> resources.getString(R.string.tonight_meteors_text, roundRate(peak.hourly), peak.moon.words(resources))
+}

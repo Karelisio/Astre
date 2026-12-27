@@ -218,7 +218,7 @@ private fun Hero(state: SkyState, target: Target, course: Course?, painter: Port
                         val here by remember(course) {
                             derivedStateOf {
                                 state.minute
-                                here(course, catalog, state.ephemeris.sky, state.epochMillis)
+                                here(course, catalog, state.ephemeris.sky, state.epochMillis, state.orbit)
                             }
                         }
                         AnimatedContent(here.text, transitionSpec = { fadeIn() togetherWith fadeOut() }) {
@@ -269,7 +269,7 @@ private fun explanation(target: Target, course: Course, standing: Standing, stat
     val star = target !is Target.Body
     return when {
         target == Target.Iss -> course.pass?.sight?.let { stringResource(R.string.iss_path, durationText(it.duration), it.path()) }
-            ?: stringResource(if (standing != Standing.NEVER) R.string.iss_none else if (state.orbit?.covers(state.now) == true) R.string.iss_far else R.string.iss_unknown)
+            ?: stringResource(if (standing != Standing.NEVER) (if (course.pass == null) R.string.iss_low else R.string.iss_none) else if (state.orbit?.covers(state.now) == true) R.string.iss_far else R.string.iss_unknown)
         target.isSun() -> stringResource(R.string.sun_warning)
         standing == Standing.NEVER -> latitudeToSee(declination(target, state.assets.catalog), state.place.latitude)?.let {
             stringResource(R.string.never_up_text, abs(it), stringResource(if (it < 0) R.string.south else R.string.north))

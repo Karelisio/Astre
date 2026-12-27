@@ -77,6 +77,8 @@ class IssTest {
         // Le premier passage sort de l'ombre ; le troisième se perd dans l'aube.
         assertTrue(passes[0].sight!!.start.epochMillis > passes[0].rise.epochMillis)
         assertNull(passes[2].sight)
+        val course = issCourse(Orbit2024, Grenoble, passes[0].rise.epochMillis - 60_000)
+        assertEquals(passes[0].sight!!.top.epochMillis / 1e3, course.best!!.instant.toEpochMilli() / 1e3, .2)
         assertTrue(passes.any { it.sight?.fades == true })
     }
 

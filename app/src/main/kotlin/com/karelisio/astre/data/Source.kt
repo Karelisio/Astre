@@ -1,5 +1,6 @@
 package com.karelisio.astre.data
 
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -7,6 +8,7 @@ import java.net.URL
 import java.net.UnknownHostException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -32,7 +34,7 @@ class Source<T : Any>(private val file: File, private val rest: Long, private va
 
     /** La même, redemandée si c'est permis. `timeout` : attente au plus, en millisecondes, pour se connecter puis pour lire. */
     suspend fun fresh(url: String, now: Long, timeout: Int = 10_000): Received<T>? = withContext(Dispatchers.IO) {
-        Turn.withLock {
+        turns.computeIfAbsent(file.path) { Mutex() }.withLock {
             if (mayAsk(url, now)) ask(url, now, timeout) ?: read(url) else read(url)
         }
     }
@@ -93,8 +95,8 @@ class Source<T : Any>(private val file: File, private val rest: Long, private va
     }
 
     private companion object {
-        /** L'appli, l'alarme et le travail de fond partagent les mêmes fichiers. */
-        val Turn = Mutex()
+        /** L'appli, l'alarme et le travail de fond partagent les mêmes fichiers : chacun son tour, fichier par fichier. */
+        val turns = ConcurrentHashMap<String, Mutex>()
 
         /** Après un refus du serveur. */
         const val PENALTY = 12 * 3_600_000L
@@ -107,7 +109,7 @@ private const val LONGEST = 200_000
 /** Ce qui va chercher une adresse ; remplacé dans les tests, qui ne touchent jamais au réseau. */
 internal var fetch: (String, Int) -> String = ::download
 
-/** Le texte d'une adresse HTTPS, ou une exception. */
+/** Le texte d'une adresse HTTPS, ou une exception. Rend la main après quatre fois `timeout` au plus, même si la réponse goutte. */
 internal fun download(url: String, timeout: Int): String {
     val connection = URL(url).openConnection() as HttpURLConnection
     try {
@@ -117,9 +119,17 @@ internal fun download(url: String, timeout: Int): String {
         connection.setRequestProperty("User-Agent", "Astre")
         if (connection.responseCode != 200) throw Refused(connection.responseCode)
         return connection.inputStream.use {
-            val bytes = it.readNBytes(LONGEST + 1)
-            if (bytes.size > LONGEST) throw IOException("Réponse trop longue")
-            bytes.decodeToString()
+            val text = ByteArrayOutputStream()
+            val piece = ByteArray(16_384)
+            val end = System.nanoTime() + 2 * timeout * 1_000_000L
+            while (true) {
+                val size = it.read(piece)
+                if (size < 0) break
+                text.write(piece, 0, size)
+                if (text.size() > LONGEST) throw IOException("Réponse trop longue")
+                if (System.nanoTime() > end) throw IOException("Réponse trop lente")
+            }
+            text.toByteArray().decodeToString()
         }
     } finally {
         connection.disconnect()

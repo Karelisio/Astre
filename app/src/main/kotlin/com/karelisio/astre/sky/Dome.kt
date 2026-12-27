@@ -28,7 +28,7 @@ internal fun drawDome(canvas: Canvas, pass: IssPass, x: Float, y: Float, radius:
     // Dans l'ombre de la Terre : des tirets.
     paint.color = 0x66000000 or rgb
     for (i in 1 until TRACK) {
-        if (i !in lit && i / 4 % 2 == 1 && pass.track[3 * i + 2] > 0 && pass.track[3 * i - 1] > 0) canvas.drawLine(px(i - 1), py(i - 1), px(i), py(i), paint)
+        if (!pass.isVisible(pass.time(i)) && i / 4 % 2 == 1 && pass.track[3 * i + 2] > 0 && pass.track[3 * i - 1] > 0) canvas.drawLine(px(i - 1), py(i - 1), px(i), py(i), paint)
     }
     val end = lit.lastOrNull() ?: return
     val path = Path()

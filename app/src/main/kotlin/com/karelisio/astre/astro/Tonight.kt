@@ -78,22 +78,26 @@ class Outlook(
 /** Une nuit et ce qui vaut la peine de lever la tête. `now` : instant du calcul. */
 class Tonight(
     val now: Long, val arc: TimeArc, val events: List<NightEvent>, val outlook: Outlook, val moon: MoonPhase, val moonLit: Float,
-    /** Passages visibles d'ici dix jours, cette nuit comprise. */
+    /** Passages visibles d'ici [days] jours, cette nuit comprise. */
     val passes: List<IssPass>,
+    /** Jours couverts par l'orbite, dix au plus. */
+    val days: Int,
+    /** Faux si l'ISS ne monte jamais assez haut en ce lieu. */
+    val reached: Boolean,
 )
 
 /** La nuit de `epochMillis`, ou la suivante s'il fait jour. Pur : tout ce qu'il faut est en paramètre. Une demi-seconde au plus, hors du fil principal. */
 fun tonight(catalog: Catalog, place: Place, epochMillis: Long, orbit: Orbit?, clouds: Clouds?): Tonight {
     val arc = timeArc(epochMillis, place)
     val moon = Sky(arc.night.midnight, place)
-    val passes = orbit?.passes(place, epochMillis - DAY)?.takeWhile { it.rise.epochMillis < epochMillis + 10 * DAY }
-        ?.filter { it.sight != null && (it.sight.end.epochMillis > epochMillis || it.sight.start.epochMillis > arc.start) }?.toList().orEmpty()
+    val all = orbit?.passes(place, epochMillis - DAY)?.takeWhile { it.rise.epochMillis < epochMillis + 10 * DAY }?.toList().orEmpty()
+    val passes = all.filter { it.sight != null && (it.sight.end.epochMillis > epochMillis || it.sight.start.epochMillis > arc.start) }
     val stations = passes.map { NightEvent.Station(it, it.sight!!) }.filter { it.epochMillis in arc.start..arc.end }
     val meteors = showerOf(arc.night)?.let { peak -> peak.best?.let { NightEvent.Meteors(peak, it) } }
     val events = bests(catalog, arc) + moonEvents(arc) + stations + listOfNotNull(meteors)
     return Tonight(
         epochMillis, arc, events.sortedBy { it.epochMillis }, outlook(catalog, arc, epochMillis, clouds), moonPhase(moon.moonElongation), moon.illumination[SolarBody.MOON.ordinal],
-        passes.filter { it.sight!!.end.epochMillis > epochMillis },
+        passes.filter { it.sight!!.end.epochMillis > epochMillis }, orbit?.daysLeft(epochMillis) ?: 0, all.isNotEmpty(),
     )
 }
 
@@ -131,8 +135,8 @@ private fun outlook(catalog: Catalog, arc: TimeArc, now: Long, clouds: Clouds?):
     val night = arc.night
     val dusk = night.civilDusk?.toEpochMilli() ?: arc.start
     val dawn = night.civilDawn?.toEpochMilli() ?: arc.end
-    // Trop tard pour cette nuit : on parle de la fin.
-    val from = now.coerceIn(dusk, dawn - HOUR / 2)
+    // Trop tard pour cette nuit : on parle de la fin. En été, elle dure parfois moins d'une demi-heure.
+    val from = now.coerceIn(dusk, maxOf(dusk, dawn - HOUR / 2))
     if (night.lowestSun > -6) return Outlook(SkyQuality.BRIGHT, from, dawn, null, from, dawn, null)
     val step = HOUR / 2
     val times = LongArray(((dawn - from) / step).toInt() + 1) { from + it * step }

@@ -20,6 +20,7 @@ import com.karelisio.astre.astro.passes
 import com.karelisio.astre.data.Online
 import com.karelisio.astre.data.Settings
 import com.karelisio.astre.data.SettingsStore
+import com.karelisio.astre.widget.refreshWidgets
 import java.time.Duration
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
@@ -39,11 +40,10 @@ internal const val LEAD = 10 * MINUTE
 /** Une orbite rafraîchie déplace un passage de quelques secondes ; deux passages sont séparés d'une heure et demie. */
 private const val SAME = 20 * MINUTE
 
-enum class Verdict { SEND, CLOUDY, OVER, DONE }
+enum class Verdict { SEND, CLOUDY, OVER }
 
-/** Faut-il annoncer ce passage ? `cover` : nuages prévus, null si on n'en sait rien. `handled` : début du dernier passage traité. */
-fun verdict(sight: PassSight, cover: Int?, limit: Int, now: Long, handled: Long): Verdict = when {
-    isHandled(sight, handled) -> Verdict.DONE
+/** Faut-il annoncer ce passage ? `cover` : nuages prévus, null si on n'en sait rien. */
+fun verdict(sight: PassSight, cover: Int?, limit: Int, now: Long): Verdict = when {
     now >= sight.end.epochMillis -> Verdict.OVER
     cover != null && cover > limit -> Verdict.CLOUDY
     else -> Verdict.SEND
@@ -103,10 +103,9 @@ class Alerts(private val context: Context, private val online: Online = Online(c
             val asking = CoroutineScope(Dispatchers.IO).async { online.clouds(spot.place, now, timeout = 1800) }
             val forecast = withTimeoutOrNull(4000) { asking.await() } ?: online.lastClouds(spot.place)
             val cover = forecast?.takeIf { now - it.epochMillis < 12 * HOUR }?.value?.at(sight.top.epochMillis)
-            val decision = verdict(sight, cover, settings.cloudLimit, clock(), settings.handled)
-            // Noté d'abord : mieux vaut une alerte perdue qu'une alerte en double.
-            store.setHandled(sight.start.epochMillis)
-            if (decision == Verdict.SEND) announce(context, pass, sight, cover, spot.name)
+            val decision = verdict(sight, cover, settings.cloudLimit, clock())
+            // Réservé d'abord : mieux vaut une alerte perdue qu'une alerte en double, si une autre alarme a sonné pendant l'attente.
+            if (store.claim(sight.start.epochMillis, SAME) && decision == Verdict.SEND) announce(context, pass, sight, cover, spot.name)
         }
         plan()
     }
@@ -128,7 +127,11 @@ class AlertReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.Default).launch {
             try {
                 val alerts = Alerts(context.applicationContext)
-                if (intent.action == Alerts.RING) alerts.ring() else alerts.plan()
+                if (intent.action == Alerts.RING) alerts.ring()
+                else {
+                    alerts.plan()
+                    refreshWidgets(context.applicationContext)
+                }
             } catch (e: Exception) {
                 Log.w("Astre", "Alerte manquée", e)
             } finally {
@@ -138,7 +141,7 @@ class AlertReceiver : BroadcastReceiver() {
     }
 }
 
-/** Deux fois par jour, avec du réseau : une orbite fraîche, les nuages, et l'alarme recalée. */
+/** Deux fois par jour avec du réseau pour les alertes, toutes les heures pour le widget : une orbite fraîche, les nuages, l'alarme recalée. */
 class RefreshWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         val online = Online(applicationContext)
@@ -146,6 +149,7 @@ class RefreshWorker(context: Context, parameters: WorkerParameters) : CoroutineW
         online.orbit(now)
         SettingsStore(applicationContext).settings.first().spot?.let { online.clouds(it.place, now) }
         Alerts(applicationContext, online).plan()
+        refreshWidgets(applicationContext)
         // Un échec se rattrape au tour suivant : CelesTrak refuse d'être pressé.
         return Result.success()
     }

@@ -204,7 +204,7 @@ internal fun GuideCard(state: SkyState, target: Target, painter: PortraitPainter
                         state.minute
                         val sky = state.ephemeris.sky
                         val low = sky.altitude(target.vectors(catalog, sky), target.index) < 0 || course.pass?.sight?.let { state.epochMillis < it.start.epochMillis } == true
-                        here(course, catalog, sky, state.epochMillis) to low
+                        here(course, catalog, sky, state.epochMillis, state.orbit) to low
                     }
                 }
                 val (at, low) = here

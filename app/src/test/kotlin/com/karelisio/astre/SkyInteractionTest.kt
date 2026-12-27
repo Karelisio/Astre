@@ -1,6 +1,8 @@
 package com.karelisio.astre
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Picture
 import android.hardware.Sensor
 import android.hardware.SensorManager
@@ -24,7 +26,6 @@ import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import androidx.work.testing.WorkManagerTestInitHelper
-import com.karelisio.astre.alerts.EXTRA_PASS
 import com.karelisio.astre.astro.Grenoble
 import com.karelisio.astre.astro.Sky
 import com.karelisio.astre.astro.SolarBody
@@ -37,12 +38,15 @@ import com.karelisio.astre.data.Settings as AppSettings
 import com.karelisio.astre.data.SettingsStore
 import com.karelisio.astre.data.fetch
 import com.karelisio.astre.sky.Compass
+import com.karelisio.astre.sky.Lens
 import com.karelisio.astre.sky.SkyAssets
 import com.karelisio.astre.sky.SkyState
 import com.karelisio.astre.sky.turnBefore
 import com.karelisio.astre.ui.Answer
+import com.karelisio.astre.ui.CameraChoice
 import com.karelisio.astre.ui.Locating
 import com.karelisio.astre.ui.PlacePanel
+import com.karelisio.astre.ui.SkyContent
 import com.karelisio.astre.ui.SkyScreen
 import com.karelisio.astre.ui.theme.AstreTheme
 import java.net.UnknownHostException
@@ -55,6 +59,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -371,10 +376,86 @@ class SkyInteractionTest : CaptureTest() {
     @Test
     fun `une notification ouvre l'ISS`() {
         val soon = System.currentTimeMillis() + 600_000
-        val activity = open(Intent().putExtra(EXTRA_PASS, soon))
+        val activity = open(Link.Visit(Target.Iss, soon).intent(app))
         val window = activity.get().window
         await("fiche") { window.find("ISS") != null }
-        assertFalse(activity.get().intent.hasExtra(EXTRA_PASS))
+        assertNull(activity.get().intent.takeLink())
+    }
+
+    @Test
+    fun `un lien ferme ce qui cache le ciel`() {
+        val soon = System.currentTimeMillis() + 3_600_000
+        val activity = open(Link.Tonight.intent(app))
+        val window = activity.get().window
+        await("ce soir") { window.find("Revenir au ciel") != null }
+        activity.newIntent(Link.Visit(Target.Body(SolarBody.MOON), soon).intent(app))
+        await("fiche") { window.find("Me guider") != null }
+        await("refermé") { window.find("Revenir au ciel") == null }
+        activity.newIntent(Link.Place.intent(app))
+        await("lieu") { ShadowDialog.getLatestDialog()?.window?.find("Choisir une ville") != null }
+        activity.newIntent(Link.Visit(null, soon).intent(app))
+        await("lieu refermé") { !ShadowDialog.getLatestDialog().isShowing }
+        // Une autre appli peut envoyer n'importe quoi.
+        for (wrong in listOf(Link.Visit(Target.Body(SolarBody.MOON), 0), Link.Visit(Target.Star(-1), soon))) assertNull(wrong.intent(app).takeLink())
+        assertNull(Link.Visit(Target.Body(SolarBody.MOON), soon).intent(app).putExtra("rang", 99).takeLink())
+        activity.newIntent(Link.Visit(Target.Star(9_999_999), soon).intent(app))
+        idle(500)
+    }
+
+    @Test
+    fun `la camera demande la permission a l'entree`() {
+        // Sans boussole, l'image ne dirait pas où l'on regarde : pas de bouton.
+        sensors.addSensor(sensor)
+        val state = nightSky()
+        val activity = open()
+        val window = activity.get().window
+        activity.get().setContent { AstreTheme { SkyScreen(state, Compass(app), AppSettings(null, false), {}, {}, {}, {}) } }
+        window.tap(window.center("Vue caméra"))
+        val asked = shadowOf(activity.get()).lastRequestedPermission
+        assertEquals(listOf(Manifest.permission.CAMERA), asked.requestedPermissions.toList())
+        activity.get().onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, intArrayOf(PackageManager.PERMISSION_DENIED))
+        await("refus") { ShadowDialog.getLatestDialog()?.window?.find("Ouvrir les réglages") != null }
+        assertNull(state.immersion.lens)
+    }
+
+    @Test
+    fun `sur l'image, glisser recale le ciel, Recaler l'oublie`() {
+        val state = nightSky()
+        val activity = open()
+        val window = activity.get().window
+        var aligned = 0
+        activity.get().setContent {
+            AstreTheme { SkyContent(state, true, false, "Grenoble", {}, {}, {}, {}, camera = CameraChoice(true, hint = true, onAligned = { aligned++ })) }
+        }
+        app.resources.displayMetrics.run { state.view.resize(widthPixels.toFloat(), heightPixels.toFloat()) }
+        state.pilot.look(180f, 20f)
+        state.pilot.follow()
+        state.immersion.lens = Lens(6.81f, 9.8f, 4080, 4080, 3072, 1920, 1080, 1f..10f)
+        val phone = floatArrayOf(0f, 0f, 0f, 1f).also { turnBefore(it, 2, -180f); turnBefore(it, 0, 110f) }
+        fun frames(count: Int) = repeat(count) {
+            nanos += 8_000_000
+            state.advance(nanos, phone)
+            idle(8)
+        }
+        frames(300)
+        assertEquals(1f, state.immersion.amount, 0f)
+        val azimuth = state.view.azimuth
+        val altitude = state.view.altitude
+        assertNull(window.find("Recaler"))
+        window.touch(MotionEvent.ACTION_DOWN, Offset(400f, 700f))
+        for (i in 1..10) window.touch(MotionEvent.ACTION_MOVE, Offset(400f + 20 * i, 700f + 10 * i))
+        window.touch(MotionEvent.ACTION_UP, Offset(600f, 800f))
+        frames(200)
+        assertTrue(state.pilot.following && state.pilot.corrected)
+        assertEquals(1, aligned)
+        // Le ciel suit le doigt vers la droite et le bas : la visée part vers la gauche et le haut.
+        assertTrue("${state.view.azimuth} depuis $azimuth", state.view.azimuth < azimuth - 3)
+        assertTrue("${state.view.altitude} depuis $altitude", state.view.altitude > altitude + 1)
+        window.tap(window.center("Recaler"))
+        frames(500)
+        assertFalse(state.pilot.corrected)
+        assertEquals(azimuth, state.view.azimuth, .3f)
+        assertEquals(altitude, state.view.altitude, .3f)
     }
 
     @Test

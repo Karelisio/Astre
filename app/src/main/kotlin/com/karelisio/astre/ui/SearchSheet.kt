@@ -134,7 +134,7 @@ internal fun find(state: SkyState, search: SkySearch, query: String): List<Found
     val sky = Sky(Instant.ofEpochMilli(now), state.place, state.orbit)
     val arc = state.arc
     return search.search(query).take(20).map {
-        Found(it, here(if (it == Target.Iss) issCourse(state.orbit, state.place, now) else course(it, catalog, arc, now), catalog, sky, now))
+        Found(it, here(if (it == Target.Iss) issCourse(state.orbit, state.place, now) else course(it, catalog, arc, now), catalog, sky, now, state.orbit))
     }
 }
 

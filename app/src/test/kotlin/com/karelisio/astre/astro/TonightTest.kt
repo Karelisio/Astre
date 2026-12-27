@@ -76,4 +76,24 @@ class TonightTest {
         assertEquals(night.events.count { it is NightEvent.Station }, late.events.count { it is NightEvent.Station })
         assertTrue(late.passes.size < night.passes.size)
     }
+
+    @Test
+    fun `une nuit civile de moins d'une demi-heure`() {
+        for ((date, place) in listOf("2027-06-04T12:00:00Z" to Place(61.5, 24.0), "2027-06-25T12:00:00Z" to Place(65.8, 24.0))) {
+            val night = of(date, clouds(date.take(11) + "00:00:00Z") { 0 }, place)
+            assertTrue(night.outlook.quality.name, night.outlook.from <= night.outlook.until)
+        }
+    }
+
+    @Test
+    fun `l'orbite ne couvre que quatorze jours`() {
+        assertEquals(10, of("2024-05-07T15:00:00Z", orbit = Orbit2024).days)
+        // Époque le 6 mai au soir : il reste cinq jours et des heures.
+        val late = of("2024-05-14T20:00:00Z", orbit = Orbit2024)
+        assertEquals(5, late.days)
+        assertTrue(late.reached && late.passes.all { it.top.epochMillis < late.now + 6 * 24 * HOUR })
+        // À Tromsø, l'ISS reste au ras de l'horizon.
+        val tromso = of("2024-05-07T15:00:00Z", place = Place(69.65, 18.96), orbit = Orbit2024)
+        assertTrue(!tromso.reached && tromso.passes.isEmpty())
+    }
 }

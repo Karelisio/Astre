@@ -3,6 +3,8 @@ package com.karelisio.astre.sky
 import com.karelisio.astre.CaptureTest
 import com.karelisio.astre.astro.Grenoble
 import com.karelisio.astre.astro.Place
+import com.karelisio.astre.astro.SolarBody
+import com.karelisio.astre.astro.Target
 import java.time.Instant
 import java.util.function.LongSupplier
 import kotlin.math.abs
@@ -137,5 +139,18 @@ class SkyStateTest : CaptureTest() {
         androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
         withTimeout(20_000) { while (abs(state.arc.fraction(state.epochMillis) - .5f) > .49f || !state.arc.holds(state.epochMillis, Grenoble)) delay(1) }
         refresh.cancel()
+    }
+
+    @Test
+    fun `un passage de l'ISS imminent se regarde en direct`() {
+        for ((minutes, live) in listOf(-8 to false, -6 to true, 10 to true, 29 to true, 31 to false)) {
+            state.visit(Target.Iss, now + minutes * 60_000L)
+            run(3f)
+            assertEquals("$minutes min", if (live) 0L else minutes * 60_000L, state.shift)
+        }
+        // Un autre astre, lui, se montre à son heure.
+        state.visit(Target.Body(SolarBody.JUPITER), now + 10 * 60_000L)
+        run(3f)
+        assertEquals(10 * 60_000L, state.shift)
     }
 }

@@ -8,6 +8,7 @@ import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.hypot
 import kotlin.math.sin
 
 /** Qui tient la vue : le téléphone ([following]) ou les doigts. [advance] la met à jour à chaque image. */
@@ -48,6 +49,17 @@ class Pilot(private val view: Viewpoint, animate: Boolean = true) {
     private var gapAltitude = 0f
     private var gapAzimuthSpeed = 0f
     private var gapAltitudeSpeed = 0f
+
+    // Correction posée au doigt sur l'orientation du téléphone, en degrés.
+    private var offsetAzimuth = 0f
+    private var offsetAltitude = 0f
+    private var realigning = false
+    private val aligned = FloatArray(4)
+    private val turning = FloatArray(4)
+
+    /** Vrai quand [align] a décalé le ciel par rapport à ce que mesure le téléphone. */
+    var corrected by mutableStateOf(false)
+        private set
 
     private val orientation = FloatArray(4)
     private val touched = FloatArray(3)
@@ -99,6 +111,49 @@ class Pilot(private val view: Viewpoint, animate: Boolean = true) {
     }
 
     /**
+     * Amène sous (x, y) ce qui était sous (fromX, fromY) en corrigeant l'azimut et la hauteur que donne le téléphone, sans quitter le
+     * suivi. La boussole se trompe autant avec ou sans appareil photo : la correction vaut pour tout le suivi.
+     */
+    fun align(fromX: Float, fromY: Float, x: Float, y: Float) {
+        view.unproject(fromX, fromY, touched)
+        val azimuth = atan2(touched[0], touched[1]) * DEGREES
+        val altitude = asin(touched[2].coerceIn(-1f, 1f)) * DEGREES
+        view.unproject(x, y, touched)
+        // Au zénith, un petit geste ferait le tour de l'horizon.
+        offsetAzimuth = turn(offsetAzimuth + turn(azimuth - atan2(touched[0], touched[1]) * DEGREES).coerceIn(-8f, 8f))
+        offsetAltitude = (offsetAltitude + altitude - asin(touched[2].coerceIn(-1f, 1f)) * DEGREES).coerceIn(-MAX_LIFT, MAX_LIFT)
+        realigning = false
+        corrected = true
+    }
+
+    /** Oublie la correction de [align] : le ciel revient en douceur là où le téléphone le dit. */
+    fun realign() {
+        realigning = true
+        corrected = false
+    }
+
+    private fun correct(phone: FloatArray): FloatArray {
+        if (offsetAzimuth == 0f && offsetAltitude == 0f) return phone
+        val (x, y, z, w) = phone
+        val east = -2 * (x * z + y * w)
+        val north = -2 * (y * z - x * w)
+        val flat = hypot(east, north).coerceAtLeast(1e-4f)
+        // Autour de l'horizontale de l'écran ; au zénith, elle n'existe plus et la correction s'efface.
+        val lift = offsetAltitude * (4 * flat).coerceAtMost(1f) / DEGREES / 2
+        turning[0] = north / flat * sin(lift)
+        turning[1] = -east / flat * sin(lift)
+        turning[2] = 0f
+        turning[3] = cos(lift)
+        multiply(turning, phone, aligned)
+        turning[0] = 0f
+        turning[1] = 0f
+        turning[2] = -sin(offsetAzimuth / DEGREES / 2)
+        turning[3] = cos(offsetAzimuth / DEGREES / 2)
+        multiply(turning, aligned, aligned)
+        return aligned
+    }
+
+    /**
      * Vole jusqu'à une direction du ciel, en degrés, puis la garde au milieu de l'écran, à la hauteur `y` en pixels. À appeler à
      * chaque image tant que [chasing] ; `y` et la direction peuvent bouger en route.
      */
@@ -136,13 +191,23 @@ class Pilot(private val view: Viewpoint, animate: Boolean = true) {
 
     /** `phone` : orientation de l'écran dans le ciel, ou null sans capteur. */
     fun advance(seconds: Float, phone: FloatArray?) {
+        if (realigning) {
+            val rest = if (animate) exp(-6 * seconds) else 0f
+            offsetAzimuth *= rest
+            offsetAltitude *= rest
+            if (hypot(offsetAzimuth, offsetAltitude) < .01f) {
+                offsetAzimuth = 0f
+                offsetAltitude = 0f
+                realigning = false
+            }
+        }
         if (following && phone != null) {
             // Ressort à amortissement critique, intégré exactement.
             val push = (blendSpeed + SPRING * blend) * seconds
             val decay = exp(-SPRING * seconds)
             blendSpeed = (blendSpeed - SPRING * push) * decay
             blend = (blend + push) * decay
-            slerp(phone, departure, blend, orientation)
+            slerp(correct(phone), departure, blend, orientation)
             view.orient(orientation)
         } else if (!following) {
             if (speedX * speedX + speedY * speedY > 100) {
@@ -174,6 +239,7 @@ class Pilot(private val view: Viewpoint, animate: Boolean = true) {
 
     private companion object {
         const val SPRING = 7f
+        const val MAX_LIFT = 45f
         const val FLIGHT = 4.5f
         const val GLIDE_SECONDS = .32f
         const val LEVEL_SECONDS = .09f

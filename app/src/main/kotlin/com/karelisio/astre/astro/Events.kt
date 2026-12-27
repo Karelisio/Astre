@@ -175,15 +175,15 @@ private fun bestSighting(magnitude: Float, night: Night, nextTop: (Time) -> Time
         .takeIf { it.altitude >= LOWEST_SIGHTING }
 }
 
-enum class MoonPhase(val label: String) {
-    NEW("Nouvelle lune"),
-    WAXING_CRESCENT("Premier croissant"),
-    FIRST_QUARTER("Premier quartier"),
-    WAXING_GIBBOUS("Gibbeuse croissante"),
-    FULL("Pleine lune"),
-    WANING_GIBBOUS("Gibbeuse décroissante"),
-    LAST_QUARTER("Dernier quartier"),
-    WANING_CRESCENT("Dernier croissant"),
+enum class MoonPhase(val label: String, val sentence: String) {
+    NEW("Nouvelle lune", "Nouvelle lune"),
+    WAXING_CRESCENT("Premier croissant", "Lune en premier croissant"),
+    FIRST_QUARTER("Premier quartier", "Lune au premier quartier"),
+    WAXING_GIBBOUS("Gibbeuse croissante", "Lune gibbeuse croissante"),
+    FULL("Pleine lune", "Pleine lune"),
+    WANING_GIBBOUS("Gibbeuse décroissante", "Lune gibbeuse décroissante"),
+    LAST_QUARTER("Dernier quartier", "Lune au dernier quartier"),
+    WANING_CRESCENT("Dernier croissant", "Lune en dernier croissant"),
 }
 
 /** Phase d'après [Sky.moonElongation]. Une phase principale dure un jour : 6° de part et d'autre de l'angle exact. */

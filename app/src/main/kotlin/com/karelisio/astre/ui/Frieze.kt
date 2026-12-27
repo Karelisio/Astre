@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -55,14 +56,10 @@ import com.karelisio.astre.astro.Clouds
 import com.karelisio.astre.astro.IssPass
 import com.karelisio.astre.astro.NightEvent
 import com.karelisio.astre.astro.NightKind
-import com.karelisio.astre.astro.Shower
 import com.karelisio.astre.astro.SolarBody
 import com.karelisio.astre.astro.Target
 import com.karelisio.astre.astro.TimeArc
 import com.karelisio.astre.astro.Tonight
-import com.karelisio.astre.astro.describeDirection
-import com.karelisio.astre.astro.heading
-import com.karelisio.astre.astro.name
 import com.karelisio.astre.astro.path
 import com.karelisio.astre.sky.PortraitPainter
 import com.karelisio.astre.sky.STATION
@@ -94,14 +91,18 @@ private class NightScale(val times: LongArray, val ys: FloatArray) {
     }
 }
 
-// Le ciel vu vers l'horizon quand le Soleil est à cette hauteur, assez sombre pour y lire du blanc.
+// Le ciel vu vers l'horizon quand le Soleil est à cette hauteur, assez sombre pour que le blanc s'y lise partout (4,5:1, nuages compris).
 private val SkyTints = listOf(
-    -18f to Color(0xFF10163A), -12f to Color(0xFF241F58), -7f to Color(0xFF56306F), -3.5f to Color(0xFF96426A), -.8f to Color(0xFFB65D42), 2.5f to Color(0xFFAA6C55),
-    7f to Color(0xFF5B7299), 20f to Color(0xFF3F6FA3),
+    -18f to Color(0xFF10163A), -12f to Color(0xFF241F58), -7f to Color(0xFF56306F), -3.5f to Color(0xFF853A5F), -.8f to Color(0xFF8E3B1F), 2.5f to Color(0xFF7A462F),
+    7f to Color(0xFF355484), 20f to Color(0xFF24568C),
 )
 
-private fun skyTint(sunAltitude: Float, red: Boolean): Color {
-    if (red) return Color(.05f + .25f * ((sunAltitude + 18) / 17.5f).coerceIn(0f, 1f), 0f, 0f)
+/** Opacité du voile de nuages, au plus, et celle du texte de ce qui est passé. En nuit rouge, seul le rouge plein se lit : rien ne pâlit. */
+internal const val VEIL = .07f
+internal const val PAST = .88f
+
+internal fun skyTint(sunAltitude: Float, red: Boolean): Color {
+    if (red) return Color(.04f + .1f * ((sunAltitude + 18) / 17.5f).coerceIn(0f, 1f), 0f, 0f)
     val next = SkyTints.indexOfFirst { it.first >= sunAltitude }
     if (next <= 0) return (if (next == 0) SkyTints.first() else SkyTints.last()).second
     val (low, from) = SkyTints[next - 1]
@@ -128,14 +129,14 @@ internal fun Frieze(state: SkyState, tonight: Tonight, clouds: Clouds?, painter:
     val measurer = rememberTextMeasurer()
     val hours = with(LocalDensity.current) { measurer.measure("00:00", MaterialTheme.typography.titleMedium).size.width.toDp() } + 2.dp
     val line = 24.dp + hours + 36.dp
-    // La ligne descend, et chaque chose apparaît sur son passage.
+    // La ligne descend, sur un autre calque que le ciel, et chaque chose apparaît sur son passage.
     val drawn = remember { Animatable(if (state.animate) 0f else 1f) }
     LaunchedEffect(Unit) { drawn.animateTo(1f, tween(1400)) }
     val veil = remember { Animatable(if (state.animate) 0f else 1f) }
     LaunchedEffect(clouds != null) { if (clouds != null) veil.animateTo(1f, tween(900)) }
     Layout(
         { beads.forEachIndexed { i, bead -> BeadRow(state, bead, tonight.now, clouds?.at(bead.epochMillis), painter, hours, Modifier.cascade(i + 2, state.animate), onVisit) } },
-        Modifier.fillMaxWidth().drawBehind { scale?.let { drawNight(it, arc, night, ground, red) } }.drawBehind {
+        Modifier.fillMaxWidth().drawBehind { scale?.let { drawNight(it, arc, night, ground, red) } }.graphicsLayer {}.drawBehind {
             val known = scale ?: return@drawBehind
             if (clouds != null) drawVeil(known, arc, clouds, veil.value, if (red) Color.Red else Color.White)
             drawLine(known, line.toPx(), tonight.now, drawn.value, colors.tertiary, colors.onSurface)
@@ -157,28 +158,40 @@ internal fun Frieze(state: SkyState, tonight: Tonight, clouds: Clouds?, painter:
     }
 }
 
+/**
+ * Le ciel de chaque heure, étoilé là où la nuit est noire, sur toute la surface : de haut en bas, ou de gauche à droite si `across`. La
+ * nuit commence à `first` et finit à `last` ; `time` : l'heure en un point. `lead` : teinte du bord, avant `first`.
+ */
+internal fun DrawScope.nightBand(arc: TimeArc, first: Float, last: Float, red: Boolean, time: (Float) -> Long, lead: Color? = null, across: Boolean = false) {
+    val length = if (across) size.width else size.height
+    val breadth = if (across) size.height else size.width
+    val stops = ArrayList<Pair<Float, Color>>()
+    if (lead != null) stops += 0f to lead
+    for (i in 0..64) {
+        val at = first + (last - first) * i / 64
+        stops += at / length to skyTint(arc.sunAltitude(time(at)), red)
+    }
+    val colors = stops.toTypedArray()
+    drawRect(if (across) Brush.horizontalGradient(*colors) else Brush.verticalGradient(*colors))
+    val random = Random(arc.start / 86_400_000)
+    val ink = if (red) Color.Red else Color.White
+    repeat((length * breadth / (10_400 * density * density)).toInt()) {
+        val at = first + (last - first) * random.nextFloat()
+        val dark = ((-6 - arc.sunAltitude(time(at))) / 10).coerceIn(0f, 1f)
+        val radius = (.5f + .8f * random.nextFloat()).dp.toPx()
+        // De gauche à droite, les noms sont en bas : un point s'y lirait comme une ponctuation.
+        val beside = breadth * random.nextFloat() * if (across) .36f else 1f
+        drawCircle(ink, radius, if (across) Offset(at, beside) else Offset(beside, at), alpha = dark * (.12f + .4f * random.nextFloat()))
+    }
+}
+
 /** De la nuit de l'en-tête à la première heure. */
 private val LEAD = 72.dp
 
 private fun DrawScope.drawNight(scale: NightScale, arc: TimeArc, night: Color, ground: Color, red: Boolean) {
     val first = scale.ys.first()
     val last = scale.ys.last()
-    val stops = Array(66) { i ->
-        if (i == 0) 0f to night
-        else {
-            val y = first + (last - first) * (i - 1) / 64
-            y / size.height to skyTint(arc.sunAltitude(scale.time(y)), red)
-        }
-    }
-    drawRect(Brush.verticalGradient(*stops))
-    // La nuit noire a ses étoiles.
-    val random = Random(arc.start / 86_400_000)
-    val ink = if (red) Color.Red else Color.White
-    repeat((size.height / 26.dp.toPx()).toInt()) {
-        val y = first + (last - first) * random.nextFloat()
-        val dark = ((-6 - arc.sunAltitude(scale.time(y))) / 10).coerceIn(0f, 1f)
-        drawCircle(ink, (.5f + .8f * random.nextFloat()).dp.toPx(), Offset(size.width * random.nextFloat(), y), alpha = dark * (.12f + .4f * random.nextFloat()))
-    }
+    nightBand(arc, first, last, red, scale::time, night)
     // La page qui suit est la terre où le jour se lève.
     for ((lift, alpha) in listOf(30f to .28f, 0f to 1f)) {
         val hills = Path().apply {
@@ -211,7 +224,8 @@ private fun DrawScope.drawVeil(scale: NightScale, arc: TimeArc, clouds: Clouds, 
         quadraticTo(points.last().x, points.last().y + 24.dp.toPx(), size.width, points.last().y + 40.dp.toPx())
         close()
     }
-    drawPath(path, Brush.horizontalGradient(listOf(ink.copy(alpha = .07f), ink.copy(alpha = .2f)), size.width - reach, size.width))
+    drawPath(path, Brush.horizontalGradient(listOf(ink.copy(alpha = .4f * VEIL), ink.copy(alpha = VEIL)), size.width - reach, size.width))
+    drawPath(path, ink.copy(alpha = .22f), style = Stroke(1.dp.toPx()))
 }
 
 private fun DrawScope.drawLine(scale: NightScale, x: Float, now: Long, drawn: Float, gold: Color, ink: Color) {
@@ -226,46 +240,27 @@ private fun DrawScope.drawLine(scale: NightScale, x: Float, now: Long, drawn: Fl
 @Composable
 private fun BeadRow(state: SkyState, bead: Bead, now: Long, cover: Int?, painter: PortraitPainter, hours: Dp, modifier: Modifier, onVisit: (Target?, Long) -> Unit) {
     val event = bead.event
-    val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val resources = LocalResources.current
     val catalog = state.assets.catalog
     val present = bead.label == R.string.time_now
     if (event == null && bead.label == 0) return Spacer(Modifier.height(1.dp))
-    val over = (if (event is NightEvent.Station) event.sight.end.epochMillis else bead.epochMillis + HOUR / 4) < now
-    val target = when (event) {
-        is NightEvent.Best -> event.target
-        is NightEvent.MoonRise, is NightEvent.MoonSet -> Target.Body(SolarBody.MOON)
-        is NightEvent.Station -> Target.Iss
-        is NightEvent.Meteors -> event.peak.shower.home(state)
-        null -> null
-    }
-    val title = when (event) {
-        is NightEvent.Best -> event.target.name(catalog)
-        is NightEvent.MoonRise -> stringResource(R.string.tonight_moonrise)
-        is NightEvent.MoonSet -> stringResource(R.string.tonight_moonset)
-        is NightEvent.Station -> stringResource(R.string.tonight_iss)
-        is NightEvent.Meteors -> stringResource(R.string.tonight_meteors, event.peak.shower.label)
-        null -> stringResource(bead.label)
-    }
-    val text = when (event) {
-        is NightEvent.Best -> describeDirection(event.azimuth, event.altitude).replaceFirstChar(Char::uppercase)
-        is NightEvent.MoonRise, is NightEvent.MoonSet -> heading(event.azimuth).replaceFirstChar(Char::uppercase)
-        is NightEvent.Station -> stringResource(R.string.tonight_iss_text, durationText(event.sight.duration), event.sight.path())
-        is NightEvent.Meteors -> stringResource(R.string.tonight_meteors_text, roundRate(event.peak.hourly), event.peak.moon.words(resources))
-        null -> null
-    }
+    val over = event?.isOver(now) ?: (bead.epochMillis + HOUR / 4 < now)
+    val target = event?.target(catalog)
+    val title = event?.title(resources, catalog) ?: stringResource(bead.label)
+    val text = event?.text(resources)
     val action = stringResource(R.string.tonight_see)
     Row(
         modifier.fillMaxWidth().then(if (event == null) Modifier else Modifier.clickable(onClickLabel = action, role = Role.Button) { onVisit(target, bead.epochMillis) })
             .padding(start = 24.dp, end = 20.dp).padding(vertical = if (event == null) 0.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val ink = if (present) colors.tertiary else colors.onSurface
-        val faded = Modifier.alpha(if (!over) 1f else if (LocalRedNight.current) .8f else .68f)
+        // Blanc plutôt que la couleur du thème : le ciel, lui, n'en change pas.
+        val ink = if (LocalRedNight.current) Color.Red else Color.White.copy(alpha = if (over) PAST else 1f)
+        val faded = Modifier.alpha(if (over) .5f else 1f)
         Text(
-            if (present) "" else bead.epochMillis.asHour(), faded.width(hours), textAlign = TextAlign.End, maxLines = 1, softWrap = false,
-            style = if (event == null) type.labelLarge else type.titleMedium, color = ink.copy(alpha = if (event == null) .75f else 1f),
+            if (present) "" else bead.epochMillis.asHour(), Modifier.width(hours), textAlign = TextAlign.End, maxLines = 1, softWrap = false,
+            style = if (event == null) type.labelLarge else type.titleMedium, color = ink,
         )
         Box(Modifier.width(72.dp), Alignment.Center) {
             when (event) {
@@ -275,16 +270,25 @@ private fun BeadRow(state: SkyState, bead: Bead, now: Long, cover: Int?, painter
                 null -> if (present) StarMark() else SunMark()
             }
         }
-        Column(faded.weight(1f).padding(vertical = if (event == null) 2.dp else 6.dp)) {
-            Text(title, style = if (event == null) type.titleSmall else type.titleLarge, color = ink.copy(alpha = if (event == null && !present) .85f else 1f))
-            if (text != null) Text(text, style = type.bodyMedium, color = colors.onSurface.copy(alpha = .82f))
-            if (event is NightEvent.Station) PassDome(event.pass, Modifier.padding(top = 10.dp, bottom = 4.dp).size(156.dp, 84.dp))
+        Column(Modifier.weight(1f).padding(vertical = if (event == null) 2.dp else 6.dp)) {
+            Text(title, style = if (event == null) type.titleSmall else type.titleLarge, color = ink)
+            if (text != null) Text(text, style = type.bodyMedium, color = ink)
+            if (event is NightEvent.Station) PassDome(event.pass, faded.padding(top = 10.dp, bottom = 4.dp).size(156.dp, 84.dp))
         }
         // Les repères disent ce que montre le voile de droite.
         if (event == null && cover != null) {
-            Text(stringResource(R.string.tonight_clouds, cover), faded, style = type.labelMedium, textAlign = TextAlign.End, color = colors.onSurface.copy(alpha = .85f))
+            Text(stringResource(R.string.tonight_clouds, cover), style = type.labelMedium, textAlign = TextAlign.End, color = ink)
         }
     }
+}
+
+/** Côté du portrait dans son rond : une lueur ou des anneaux prennent plus de place qu'un globe. */
+internal fun portraitShare(target: Target) = when (target) {
+    is Target.Star -> 1f
+    is Target.Figure -> .72f
+    Target.Iss -> .8f
+    Target.Body(SolarBody.SATURN) -> .98f
+    else -> .74f
 }
 
 /** Un portrait sur la ligne, dans un rond de nuit qui la masque. */
@@ -299,14 +303,7 @@ private fun Pearl(state: SkyState, target: Target, painter: PortraitPainter, siz
         },
         Alignment.Center,
     ) {
-        val portrait = when (target) {
-            is Target.Star -> 1f
-            is Target.Figure -> .72f
-            Target.Iss -> .8f
-            Target.Body(SolarBody.SATURN) -> .98f
-            else -> .74f
-        }
-        Portrait(painter, state, target, modifier.size(size * portrait))
+        Portrait(painter, state, target, modifier.size(size * portraitShare(target)))
     }
 }
 
@@ -360,6 +357,3 @@ internal fun MeteorArt(modifier: Modifier, over: Boolean = false) {
         }
     }
 }
-
-/** La constellation d'où semble venir cette pluie. */
-internal fun Shower.home(state: SkyState): Target.Figure = Target.Figure(state.assets.catalog.constellations.indexOfFirst { it.symbol == symbol })

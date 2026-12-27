@@ -7,8 +7,13 @@ import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.UnknownHostException
 import java.time.Instant
+import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -136,6 +141,7 @@ class OnlineTest {
             createContext("/bon") { agent = it.requestHeaders.getFirst("User-Agent"); it.sendResponseHeaders(200, 2); it.responseBody.use { out -> out.write("ok".toByteArray()) } }
             createContext("/refus") { it.sendResponseHeaders(503, -1); it.close() }
             createContext("/long") { it.sendResponseHeaders(200, 0); it.responseBody.use { out -> runCatching { out.write(ByteArray(300_000)) } } }
+            createContext("/goutte") { it.sendResponseHeaders(200, 0); runCatching { repeat(40) { _ -> it.responseBody.write(32); it.responseBody.flush(); Thread.sleep(100) } }; it.close() }
             createContext("/muet") { Thread.sleep(800); it.close() }
             start()
         }
@@ -146,8 +152,33 @@ class OnlineTest {
             assertEquals(503, assertThrows(Refused::class.java) { download("$root/refus", 2000) }.status)
             assertThrows(IOException::class.java) { download("$root/long", 2000) }
             assertThrows(IOException::class.java) { download("$root/muet", 200) }
+            // Chaque octet arrive à temps, l'ensemble non.
+            val start = System.nanoTime()
+            assertThrows(IOException::class.java) { download("$root/goutte", 300) }
+            assertTrue((System.nanoTime() - start) / 1_000_000 < 2500)
         } finally {
             server.stop(0)
         }
+    }
+
+    @Test
+    fun `les nuages n'attendent pas l'orbite`() = runBlocking {
+        val asking = CountDownLatch(1)
+        val stuck = CountDownLatch(1)
+        val online = Online(folder.root) { url, _ ->
+            if ("celestrak" !in url) return@Online sky
+            asking.countDown()
+            stuck.await()
+            throw IOException()
+        }
+        val orbit = async(Dispatchers.IO) { online.orbit(0) }
+        try {
+            asking.await()
+            assertNotNull(withTimeout(10_000) { online.clouds(grenoble, 0) })
+            assertFalse(orbit.isCompleted)
+        } finally {
+            stuck.countDown()
+        }
+        assertNull(orbit.await())
     }
 }

@@ -25,6 +25,22 @@
     <string name="place_failed">Position introuvable. Vérifie qu\'elle est activée, ou choisis une ville.</string>
     <string name="place_settings">Ouvrir les réglages</string>
 
+    <string name="camera">Vue caméra</string>
+    <string name="camera_realign">Recaler</string>
+    <string name="camera_hint">Glisse pour poser une étoile sur la vraie</string>
+    <string name="camera_hint_text">Le ciel suit ton doigt, l\'image ne bouge pas.</string>
+    <string name="camera_hint_hide">Masquer l\'aide</string>
+    <string name="camera_refused_title" tools:ignore="Typos">Montre-moi le vrai ciel</string>
+    <string name="camera_refused_text">Avec l\'appareil photo, étoiles et constellations se posent sur l\'image. Rien n\'est enregistré ni envoyé.</string>
+    <string name="camera_blocked_text">L\'appareil photo est refusé à Astre. Autorise-le dans les réglages du téléphone : rien n\'est enregistré ni envoyé.</string>
+    <string name="camera_allow">Autoriser l\'appareil photo</string>
+    <string name="camera_missing_title">Pas d\'appareil photo</string>
+    <string name="camera_missing_text">Ce téléphone n\'en a pas au dos. Le ciel dessiné, lui, suit toujours tes mouvements.</string>
+    <string name="camera_busy_title">Appareil photo indisponible</string>
+    <string name="camera_busy_text">Une autre appli s\'en sert peut-être. Ferme-la, puis réessaie.</string>
+    <string name="camera_retry">Réessayer</string>
+    <string name="camera_back">Revenir au ciel</string>
+
     <string name="red_night">Nuit rouge</string>
     <string name="time_arc">Arc du temps</string>
     <string name="time_slider">Heure du ciel</string>
@@ -92,6 +108,7 @@
     <string name="moment_start">Apparaît</string>
     <string name="moment_end">Disparaît</string>
     <string name="iss_path">Pendant %1$s : %2$s.</string>
+    <string name="iss_low">L\'ISS ne monte jamais assez haut ici</string>
     <string name="iss_none">En ce moment, elle ne passe ici qu\'en plein jour ou dans l\'ombre de la Terre. Les beaux passages reviennent d\'ici quelques semaines.</string>
     <string name="iss_unknown">Son orbite change sans cesse. Connecte-toi à Internet pour recevoir celle du moment ; elle sert ensuite hors ligne.</string>
     <string name="iss_height">À 420 km au-dessus de la Terre</string>
@@ -135,9 +152,9 @@
     <string name="tonight_clouds">nuages %1$d %%</string>
     <string name="weather_credit">Données météo : Open-Meteo.com</string>
     <string name="weather_age">Prévision reçue il y a %1$d h.</string>
-    <string name="iss_count">%1$d passages de l\'ISS à voir d\'ici dix jours</string>
-    <string name="iss_count_one">Un seul passage de l\'ISS à voir d\'ici dix jours</string>
-    <string name="iss_count_none">Aucun passage de l\'ISS à voir d\'ici dix jours</string>
+    <string name="iss_count">%1$d passages de l\'ISS à voir %2$s</string>
+    <string name="iss_count_one">Un seul passage de l\'ISS à voir %1$s</string>
+    <string name="iss_count_none">Aucun passage de l\'ISS à voir %1$s</string>
     <string name="iss_more">Voir les %1$d autres</string>
     <string name="iss_pass">%1$s, jusqu\'à %2$d° %3$s</string>
     <string name="iss_pass_clear">%1$s. Ciel dégagé.</string>
@@ -151,6 +168,8 @@
     <string name="alerts_limit">Sauf si les nuages dépassent %1$d %%</string>
     <string name="alerts_limit_none">Quel que soit le ciel</string>
     <string name="alerts_blocked">Les notifications d\'Astre sont bloquées sur ce téléphone.</string>
+    <string name="alerts_placeless">Sans lieu choisi, aucun passage ne peut être annoncé.</string>
+    <string name="alerts_place">Choisir mon lieu</string>
     <string name="alerts_inexact">Le téléphone peut retarder l\'alerte de quelques minutes.</string>
     <string name="alerts_exact">Autoriser l\'heure exacte</string>
     <string name="meteors_title">Étoiles filantes</string>
@@ -160,13 +179,22 @@
     <string name="meteors_slight">La Lune gêne un peu.</string>
     <string name="meteors_strong">La Lune efface les plus faibles.</string>
 
+    <string name="widget_about">La Lune, ce que vaut la nuit et ses rendez-vous, heure par heure.</string>
+    <string name="widget_place" tools:ignore="Typos">Choisis ton lieu</string>
+    <string name="widget_place_text">Et je te dirai ce que vaut ta nuit.</string>
+    <string name="widget_moon">Lune</string>
+    <string name="widget_event">%1$s à %2$s</string>
+    <string name="widget_sunset">Coucher %1$s</string>
+    <string name="widget_sunrise">Lever %1$s</string>
+    <string name="widget_quiet">Plus rien à guetter avant le jour</string>
+
     <string name="alert_channel">Passages de l\'ISS</string>
     <string name="alert_channel_about">Dix minutes avant que la station spatiale ne traverse ton ciel, si les nuages le permettent.</string>
     <string name="alert_title">L\'ISS passe à %1$s</string>
     <string name="alert_title_now">L\'ISS passe en ce moment, jusqu\'à %1$s</string>
     <string name="alert_text">Pendant %1$s, elle %2$s. %3$s</string>
     <string name="alert_clear">Ciel dégagé prévu à %1$s.</string>
-    <string name="alert_partly">Quelques nuages prévus à %1$s.</string>
+    <string name="alert_partly">Nuages prévus à %2$s : %1$d %%.</string>
     <string name="alert_unknown">Météo inconnue.</string>
 
     <string name="confirm">Valider</string>

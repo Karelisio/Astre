@@ -3,6 +3,7 @@ package com.karelisio.astre.ui
 import com.karelisio.astre.astro.Catalog
 import com.karelisio.astre.astro.Course
 import com.karelisio.astre.astro.IssPass
+import com.karelisio.astre.astro.Orbit
 import com.karelisio.astre.astro.Sky
 import com.karelisio.astre.astro.SolarBody
 import com.karelisio.astre.astro.Standing
@@ -17,10 +18,10 @@ import java.util.Locale
 /** Un astre à l'instant affiché. `text` : où il est, ou quand il sera visible, en quelques mots. */
 internal data class Here(val standing: Standing, val text: String)
 
-/** `sky` doit être orienté à cet instant. */
-internal fun here(course: Course, catalog: Catalog, sky: Sky, epochMillis: Long): Here {
+/** `sky` doit être orienté à cet instant ; `orbit` : celle de l'ISS. */
+internal fun here(course: Course, catalog: Catalog, sky: Sky, epochMillis: Long, orbit: Orbit?): Here {
     val target = course.target
-    if (target == Target.Iss) return hereIss(course.pass, sky, epochMillis)
+    if (target == Target.Iss) return hereIss(course.pass, sky, epochMillis, orbit)
     val vectors = target.vectors(catalog, sky)
     val altitude = sky.altitude(vectors, target.index)
     val standing = standing(course, target.magnitude(catalog, sky), epochMillis, altitude, sky.altitude(sky.directions, 0))
@@ -36,16 +37,20 @@ internal fun here(course: Course, catalog: Catalog, sky: Sky, epochMillis: Long)
     return Here(standing, text.replace("à ", "à\u00A0"))
 }
 
-private fun hereIss(pass: IssPass?, sky: Sky, epochMillis: Long): Here {
+private fun hereIss(pass: IssPass?, sky: Sky, epochMillis: Long, orbit: Orbit?): Here {
     val sight = pass?.sight
     return when {
-        !sky.iss.known -> Here(Standing.NEVER, "Position inconnue")
-        sight == null -> Here(Standing.HIDDEN, "Pas visible d'ici dix jours")
+        !sky.iss.known || orbit == null -> Here(Standing.NEVER, "Position inconnue")
+        pass == null -> Here(Standing.HIDDEN, "Trop basse pour être vue d'ici")
+        sight == null -> Here(Standing.HIDDEN, "Pas visible " + within(orbit.daysLeft(epochMillis)))
         pass.isVisible(epochMillis) -> Here(Standing.VISIBLE, "Elle passe : " + describeDirection(sky.iss.azimuth.toFloat(), sky.iss.altitude.toFloat()))
         epochMillis < sight.start.epochMillis -> Here(Standing.RISES, "Visible " + whenText(sight.start.epochMillis, epochMillis))
         else -> Here(Standing.GONE, "Elle vient de passer")
     }
 }
+
+/** « d'ici 10 jours ». */
+internal fun within(days: Int) = if (days <= 1) "d'ici demain" else "d'ici $days\u00A0jours"
 
 /** « ce soir à 21:12 », « demain matin à 5:40 », « jeudi soir à 22:03 », « le 14 à 21:30 ». Vu de `now`. */
 internal fun whenText(epochMillis: Long, now: Long): String {

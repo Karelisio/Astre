@@ -6,6 +6,8 @@ material3 = "1.5.0"
 activityCompose = "1.13.1"
 datastore = "1.3.0"
 work = "2.12.0"
+camera = "1.7.0"
+glance = "1.2.0"
 junit = "4.13.2"
 robolectric = "4.18.1"
 roborazzi = "1.84.0"
@@ -17,6 +19,11 @@ activity-compose = { module = "androidx.activity:activity-compose", version.ref 
 datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
 work = { module = "androidx.work:work-runtime", version.ref = "work" }
 work-testing = { module = "androidx.work:work-testing", version.ref = "work" }
+camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camera" }
+camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camera" }
+camera-compose = { module = "androidx.camera:camera-compose", version.ref = "camera" }
+glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
+glance-material3 = { module = "androidx.glance:glance-material3", version.ref = "glance" }
 junit = { module = "junit:junit", version.ref = "junit" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }

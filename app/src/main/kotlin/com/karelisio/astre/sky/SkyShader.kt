@@ -10,6 +10,7 @@ import org.intellij.lang.annotations.Language
 internal const val SKY_SHADER = NOISE + ROCK + """
 uniform float2 center;
 uniform float scale;
+uniform float bend;          // voir Viewpoint.bend
 uniform float3x3 toSky;      // écran -> ciel
 uniform float3x3 toEquator;  // écran -> équatorial J2000
 uniform float3 sun;
@@ -41,9 +42,10 @@ float3 skyLight(float2 heading, float altitude) {
 half4 main(float2 p) {
     float2 q = (p - center) / scale;
     float s = dot(q, q);
-    float3 view = float3(2.0 * q.x, -2.0 * q.y, 1.0 - s) / (1.0 + s);
+    float depth = (sqrt(1.0 + s - s * bend * bend) - s * bend) / (1.0 + s);
+    float3 view = float3((bend + depth) * float2(q.x, -q.y), depth);
     float3 d = toSky * view;
-    float pixel = 2.0 / ((1.0 + s) * scale);
+    float pixel = (bend + depth) / scale;
     float altitude = asin(clamp(d.z, -1.0, 1.0));
     float2 heading = normalize(d.xy + 1e-6);
     float3 color = skyLight(heading, altitude);
@@ -93,11 +95,11 @@ half4 main(float2 p) {
         float3 rock = mix(float3(0.0008, 0.0016, 0.0050), float3(0.022, 0.038, 0.036), day);
         // Brume : plus dense au loin et au pied de chaque plan.
         float3 mist = exp(-max(altitude, 0.0) / float3(0.045, 0.026, 0.014));
-        float3 depth = float3(0.46, 0.20, 0.04) + mist * float3(0.30, 0.22, 0.05);
-        color = mix(color, mix(rock, haze, depth.x), cover.x);
-        color = mix(color, mix(rock, haze, depth.y), cover.y);
+        float3 veil = float3(0.46, 0.20, 0.04) + mist * float3(0.30, 0.22, 0.05);
+        color = mix(color, mix(rock, haze, veil.x), cover.x);
+        color = mix(color, mix(rock, haze, veil.y), cover.y);
         float below = clamp(-altitude / 0.5, 0.0, 1.0);
-        float3 ground = mix(mix(rock, haze, depth.z * exp(min(altitude, 0.0) * 9.0)), rock * 0.55, below);
+        float3 ground = mix(mix(rock, haze, veil.z * exp(min(altitude, 0.0) * 9.0)), rock * 0.55, below);
         color = mix(color, ground + 0.10 * float3(0.03, 0.05, 0.11) * below * (1.0 - day), cover.z);
     }
 

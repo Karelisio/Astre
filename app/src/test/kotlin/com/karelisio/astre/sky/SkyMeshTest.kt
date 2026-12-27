@@ -86,8 +86,10 @@ class SkyMeshTest {
     fun `cout d'une image, sans allocation`() {
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val id = Thread.currentThread().id
-        for (field in listOf(110f, 75f, 20f)) {
+        // Le dernier : la vue caméra.
+        for ((field, bend) in listOf(110f to 1f, 75f to 1f, 20f to 1f, 70f to 0f)) {
             view.field = field
+            view.bend = bend
             pilot.look(180f, 40f)
             repeat(3000) { prepare(6.6f) }
             val bytes = threads.getThreadAllocatedBytes(id)

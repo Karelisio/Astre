@@ -1,149 +1,155 @@
 # Graph Report - Astre  (2026-12-27)
 
 ## Corpus Check
-- 99 files · ~103,148 words
+- 110 files · ~115,367 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 37 file(s) not represented in the graph (top: .xml 18, .csv 7, (none) 2)
-- WARNING: 37 of 148 files seen (25%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
+- Unclassified: 42 file(s) not represented in the graph (top: .xml 22, .csv 7, .properties 3)
+- WARNING: 42 of 165 files seen (25%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
 
 ## Summary
-- 1578 nodes · 4846 edges · 79 communities (47 shown, 32 thin omitted)
-- Extraction: 92% EXTRACTED · 8% INFERRED · 0% AMBIGUOUS · INFERRED: 373 edges (avg confidence: 0.85)
+- 1854 nodes · 5886 edges · 109 communities (51 shown, 58 thin omitted)
+- Extraction: 92% EXTRACTED · 8% INFERRED · 0% AMBIGUOUS · INFERRED: 453 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `bbccb664`
+- Built from commit: `3a7bc3d6`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
+- TargetSheet.kt
 - Pilot
-- TargetScreenTest
+- SkyContent
 - on
 - Events.kt
 - SkyInteractionTest.kt
 - Type.kt
-- SkyPainter.kt
+- Iss.kt
 - Astre
 - Viewpoint
 - Nouveautés d'Astre
 - build_assets.py
 - TimeArcPanel
-- StationPortrait
-- PlaceSheet.kt
-- SkyScreen.kt
+- bestSighting
 - Alerts.kt
-- Sky.kt
+- SolarBody
 - Frieze.kt
 - Target
-- Sky
 - Showers.kt
-- Locating
+- PlacePanelTest.kt
+- HeightCurve.kt
 - RedNight.kt
-- Settings.kt
 - Catalog
 - MainActivity.kt
 - Course
-- Theme.kt
-- .fiche
+- TonightScreen.kt
+- Target.kt
 - SkyState
 - Words.kt
-- SkyContent
 - .`levers, culminations et couchers conformes a JPL Horizons`
-- AlertsTest.kt
-- Facts
-- SkyState.kt
+- Target
+- IssPass
 - Atmosphere
 - star
 - Online.kt
-- bestSighting
+- WidgetScreenTest.kt
 - MoonPhase
 - tonight
 - Online
 - SkyStateTest
 - SearchPanel
-- SkyMeshTest
+- Astre
 - TimeArc
-- Speed
-- TonightPage
+- TimeArcPanel.kt
+- SolarBody
+- heading
 - Clouds
 - SkyMesh
 - TargetTest
 - TonightWords.kt
 - AlertsTest
-- PlacePanelTest.kt
-- Shower
-- .search
-- SkySearch
+- NightEvent
+- Link
+- sky/Portrait.kt
 - Locator.kt
-- SettingsStore
+- star
 - .moveTo
 - BeadRow
 - Received
 - Ephemeris.kt
 - .of
+- Lens
+- FriezeContrastTest.kt
+- Tonight
+- Art.kt
+- Context
+- ClockFace
+- ViewpointTest.kt
+- Source.kt
+- SettingsStore
+- SkyState.kt
 - BearingTest
-- nextShowers
+- Theme.kt
+- CaptureTest
 - .page
-- Place
-- PassageKind
+- TimeArcPanel.kt
 
 ## God Nodes (most connected - your core abstractions)
-1. `SkyState` - 116 edges
-2. `Sky` - 74 edges
-3. `Place` - 67 edges
-4. `Target` - 58 edges
-5. `PortraitPainter` - 43 edges
-6. `Catalog` - 41 edges
-7. `IssPass` - 36 edges
-8. `Viewpoint` - 35 edges
-9. `SkyPainter` - 33 edges
-10. `SkyContent()` - 33 edges
+1. `SkyState` - 121 edges
+2. `Sky` - 80 edges
+3. `Place` - 74 edges
+4. `Target` - 67 edges
+5. `PortraitPainter` - 51 edges
+6. `Catalog` - 45 edges
+7. `SkyContent()` - 42 edges
+8. `Viewpoint` - 40 edges
+9. `SolarBody` - 38 edges
+10. `IssPass` - 36 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Architecture` --references--> `Course`  [INFERRED]
-  CLAUDE.md → app/src/main/kotlin/com/karelisio/astre/astro/Course.kt
-- `Architecture` --references--> `Sgp4`  [INFERRED]
-  CLAUDE.md → app/src/main/kotlin/com/karelisio/astre/astro/Sgp4.kt
-- `Architecture` --references--> `Target`  [INFERRED]
-  CLAUDE.md → app/src/main/kotlin/com/karelisio/astre/astro/Target.kt
+- `Standards` --references--> `SkyMeshTest`  [INFERRED]
+  CLAUDE.md → app/src/test/kotlin/com/karelisio/astre/sky/SkyMeshTest.kt
 - `Architecture` --references--> `tonight()`  [INFERRED]
   CLAUDE.md → app/src/main/kotlin/com/karelisio/astre/astro/Tonight.kt
+- `Architecture` --references--> `Pilot`  [INFERRED]
+  CLAUDE.md → app/src/main/kotlin/com/karelisio/astre/sky/Pilot.kt
 - `Architecture` --references--> `SettingsStore`  [INFERRED]
   CLAUDE.md → app/src/main/kotlin/com/karelisio/astre/data/Settings.kt
+- `Architecture` --references--> `PortraitPainter`  [INFERRED]
+  CLAUDE.md → app/src/main/kotlin/com/karelisio/astre/sky/Portrait.kt
 
 ## Import Cycles
 - None detected.
 
-## Communities (79 total, 32 thin omitted)
+## Communities (109 total, 58 thin omitted)
 
-### Community 2 - "TargetScreenTest"
-Cohesion: 0.10
-Nodes (10): CaptureTest, Variant, DARK, LARGE, LIGHT, RED, IconTest, PortraitTest (+2 more)
+### Community 2 - "SkyContent"
+Cohesion: 0.05
+Nodes (35): CameraChoice, CameraPanel(), CameraTrouble, BLOCKED, BUSY, MISSING, REFUSED, rememberPortraitPainter() (+27 more)
 
 ### Community 3 - "on"
 Cohesion: 0.08
 Nodes (23): secrets, uses, with, jobs, android, name, on, pull_request (+15 more)
 
 ### Community 4 - "Events.kt"
-Cohesion: 0.16
-Nodes (9): isUp(), Night, night(), NightKind, MIDNIGHT_SUN, NORMAL, POLAR_NIGHT, position() (+1 more)
+Cohesion: 0.09
+Nodes (7): isUp(), NightKind, MIDNIGHT_SUN, NORMAL, POLAR_NIGHT, position(), sunCrossing()
 
 ### Community 5 - "SkyInteractionTest.kt"
 Cohesion: 0.06
 Nodes (9): Compass, OrientationFilter, multiply(), slerp(), turnBefore(), SkyScreen(), AstreTheme(), OrientationFilterTest (+1 more)
 
-### Community 7 - "SkyPainter.kt"
-Cohesion: 0.15
-Nodes (3): haloPaint(), markBody(), textPaint()
+### Community 7 - "Iss.kt"
+Cohesion: 0.27
+Nodes (6): issCourse(), Glimpse, nextSight(), passes(), PassFinder, PassPoint
 
 ### Community 8 - "Astre"
 Cohesion: 0.25
 Nodes (7): Astre, Build local, Choix simples, Les 4 secrets de signature, Première installation, Sources et licences, Étapes manuelles
 
 ### Community 9 - "Viewpoint"
-Cohesion: 0.21
-Nodes (4): Labels, shade(), SkyPainter, Viewpoint
+Cohesion: 0.13
+Nodes (7): Labels, haloPaint(), markBody(), shade(), SkyPainter, Trail, Viewpoint
 
 ### Community 11 - "Nouveautés d'Astre"
 Cohesion: 0.40
@@ -154,176 +160,192 @@ Cohesion: 0.10
 Nodes (16): build_cities(), build_constellations(), build_globes(), build_milky_way(), build_stars(), designation(), distance(), fill() (+8 more)
 
 ### Community 16 - "TimeArcPanel"
-Cohesion: 0.16
-Nodes (8): ArcCursor, ClockFace, ArcInks, ArcShape, drawNight(), PlayButton(), TimeArcPanel(), timeSlider()
+Cohesion: 0.10
+Nodes (13): TimeArc, ArcCursor, ArcInks, ArcShape, arcTint(), asHour(), drawNight(), drawStation() (+5 more)
+
+### Community 17 - "bestSighting"
+Cohesion: 0.19
+Nodes (10): bestSighting(), darkEnough(), ofDate(), Passage, passage(), PassageKind, ALWAYS_UP, NEVER_UP (+2 more)
 
 ### Community 20 - "Alerts.kt"
 Cohesion: 0.11
-Nodes (11): AlertReceiver, isHandled(), RefreshWorker, Verdict, verdict(), CLOUDY, DONE, OVER (+3 more)
+Nodes (10): AlertReceiver, isHandled(), nextAlert(), RefreshWorker, Verdict, verdict(), CLOUDY, OVER (+2 more)
 
-### Community 21 - "Sky.kt"
-Cohesion: 0.09
-Nodes (10): SolarBody, JUPITER, MARS, MERCURY, MOON, NEPTUNE, SATURN, SUN (+2 more)
-
-### Community 23 - "Target"
-Cohesion: 0.16
-Nodes (6): CloudLook, PortraitPainter, strip(), Portrait(), rememberPortraitPainter(), Header()
-
-### Community 24 - "Sky"
-Cohesion: 0.23
-Nodes (7): highlights(), darkEnough(), watch(), Sky, direction(), project(), ViewpointTest
+### Community 22 - "Frieze.kt"
+Cohesion: 0.06
+Nodes (3): CalibrationCard(), eight(), MissingPlaceArt()
 
 ### Community 25 - "Showers.kt"
-Cohesion: 0.19
-Nodes (10): MoonGlare, NONE, SLIGHT, STRONG, showerOf(), ShowerPeak, solarLongitude(), whenSolarLongitude() (+2 more)
+Cohesion: 0.10
+Nodes (25): Night, MoonGlare, NONE, SLIGHT, STRONG, nextShowers(), Shower, DELTA_AQUARIIDS (+17 more)
 
-### Community 26 - "Locating"
-Cohesion: 0.25
-Nodes (13): coordinates(), Locating, FAILED, IDLE, REFUSED, SEARCHING, LocatingMessage(), MineButton() (+5 more)
+### Community 26 - "PlacePanelTest.kt"
+Cohesion: 0.06
+Nodes (26): Cities, City, fold(), match(), typos(), Spot, foldStar(), SkySearch (+18 more)
+
+### Community 27 - "HeightCurve.kt"
+Cohesion: 0.10
+Nodes (3): textPaint(), brandPolygon(), brandStar()
 
 ### Community 31 - "Catalog"
-Cohesion: 0.08
-Nodes (20): Catalog, Constellation, blackbodyColor(), bolometricCorrection(), starRadius(), starTemperature(), eveningMonth(), kind() (+12 more)
+Cohesion: 0.16
+Nodes (8): Catalog, Constellation, starTemperature(), isIn(), name(), SkyAssets, home(), target()
+
+### Community 32 - "MainActivity.kt"
+Cohesion: 0.11
+Nodes (5): MainActivity, OnPreDrawListener, NightTheme(), RedNightBars(), previewWidget()
 
 ### Community 33 - "Course"
-Cohesion: 0.21
-Nodes (7): Course, CurveCursor, CurveScale, drawCourse(), HeightCurve(), arcTint(), drawStation()
+Cohesion: 0.37
+Nodes (5): Course, CurveCursor, CurveScale, drawCourse(), HeightCurve()
+
+### Community 35 - "Target.kt"
+Cohesion: 0.27
+Nodes (9): eveningMonth(), lightAge(), lightYears(), magnitude(), rounded(), solarDistance(), starDistance(), vectors() (+1 more)
 
 ### Community 36 - "SkyState"
-Cohesion: 0.12
-Nodes (5): Bearing, lockAngle(), SkyState, draw(), GuideSight()
+Cohesion: 0.13
+Nodes (5): Bearing, lockAngle(), SkyState, draw(), DateDialog()
 
 ### Community 37 - "Words.kt"
-Cohesion: 0.14
-Nodes (17): altitudes(), latitudeToSee(), Standing, standing(), GONE, HIDDEN, NEVER, RISES (+9 more)
-
-### Community 38 - "SkyContent"
-Cohesion: 0.20
-Nodes (16): Appearing(), bottomShade(), CardScaffold(), Covered, covers(), FollowButton(), Header(), overHandle() (+8 more)
+Cohesion: 0.12
+Nodes (18): Standing, standing(), GONE, HIDDEN, NEVER, RISES, TOO_BRIGHT, VISIBLE (+10 more)
 
 ### Community 39 - ".`levers, culminations et couchers conformes a JPL Horizons`"
-Cohesion: 0.24
-Nodes (7): body(), reference(), utc(), Worst, rad(), separation(), SkyTest
+Cohesion: 0.16
+Nodes (9): IssTest, body(), Worst, Sgp4Test, Case, rad(), separation(), SkyTest (+1 more)
 
-### Community 40 - "AlertsTest.kt"
-Cohesion: 0.06
-Nodes (4): download(), Refused, Sgp4Test, Case
-
-### Community 41 - "Facts"
+### Community 41 - "Target"
 Cohesion: 0.18
-Nodes (24): magnitudeText(), Target, Figure, Iss, Star, vivid(), vividColor(), home() (+16 more)
+Nodes (23): magnitudeText(), Target, Figure, Iss, Star, vivid(), vividColor(), Portrait() (+15 more)
 
-### Community 43 - "SkyState.kt"
-Cohesion: 0.06
-Nodes (20): announce(), passPicture(), issCourse(), cardinal(), constellationAt(), heading(), path(), Glimpse (+12 more)
+### Community 43 - "IssPass"
+Cohesion: 0.19
+Nodes (8): announce(), passPicture(), cardinal(), IssPass, PassSight, Station, drawDome(), durationText()
 
 ### Community 44 - "Atmosphere"
-Cohesion: 0.20
-Nodes (4): Atmosphere, faintestMagnitude(), interpolate(), AtmosphereTest
+Cohesion: 0.25
+Nodes (3): Atmosphere, interpolate(), AtmosphereTest
 
 ### Community 45 - "star"
-Cohesion: 0.25
-Nodes (5): nextMoonPhase(), EventsTest, minutes(), star(), turn()
+Cohesion: 0.30
+Nodes (6): night(), EventsTest, minutes(), reference(), star(), utc()
 
 ### Community 46 - "Online.kt"
-Cohesion: 0.15
+Cohesion: 0.16
 Nodes (3): parseClouds(), parseOrbit(), OnlineTest
 
-### Community 47 - "bestSighting"
-Cohesion: 0.39
-Nodes (5): course(), bestSighting(), ofDate(), passage(), Sighting
-
 ### Community 48 - "MoonPhase"
-Cohesion: 0.18
-Nodes (10): MoonPhase, moonPhase(), FIRST_QUARTER, FULL, LAST_QUARTER, NEW, WANING_CRESCENT, WANING_GIBBOUS (+2 more)
+Cohesion: 0.17
+Nodes (11): MoonPhase, moonPhase(), FIRST_QUARTER, FULL, LAST_QUARTER, NEW, WANING_CRESCENT, WANING_GIBBOUS (+3 more)
 
 ### Community 49 - "tonight"
-Cohesion: 0.17
-Nodes (18): bests(), moonEvents(), NightEvent, Best, MoonRise, MoonSet, Outlook, outlook() (+10 more)
+Cohesion: 0.15
+Nodes (17): moonEvents(), NightEvent, Best, Meteors, MoonRise, MoonSet, Outlook, outlook() (+9 more)
 
 ### Community 50 - "Online"
 Cohesion: 0.25
-Nodes (5): Alerts, nextAlert(), cloudsUrl(), Online, Architecture
+Nodes (6): Alerts, cloudsUrl(), Online, refreshWidgets(), widgetNight(), Architecture
 
 ### Community 52 - "SearchPanel"
-Cohesion: 0.24
-Nodes (11): NightTheme(), RedNightBars(), find(), Found, NothingFound(), SearchPanel(), SearchSheet(), suggest() (+3 more)
+Cohesion: 0.36
+Nodes (9): Answer, find(), Found, NothingFound(), SearchPanel(), SearchSheet(), suggest(), SuggestionGrid() (+1 more)
 
-### Community 53 - "SkyMeshTest"
-Cohesion: 0.18
-Nodes (6): SkyMeshTest, Astre, Commandes, Délégation, graphify, Standards
+### Community 53 - "Astre"
+Cohesion: 0.33
+Nodes (5): Astre, Commandes, Délégation, graphify, Standards
 
-### Community 54 - "TimeArc"
+### Community 55 - "TimeArcPanel.kt"
+Cohesion: 0.07
+Nodes (4): kind(), GuideSight(), Sight, subtitle()
+
+### Community 56 - "SolarBody"
+Cohesion: 0.15
+Nodes (11): SolarBody, JUPITER, MARS, MERCURY, MOON, NEPTUNE, SATURN, SUN (+3 more)
+
+### Community 57 - "heading"
 Cohesion: 0.22
-Nodes (4): ArcMoon, TimeArc, timeArc(), TimeArcTest
-
-### Community 55 - "Speed"
-Cohesion: 0.40
-Nodes (4): Speed, HOUR, MINUTE, MINUTES
-
-### Community 57 - "TonightPage"
-Cohesion: 0.26
-Nodes (15): AlertChoice, Alerts(), Meteors(), Notice(), PageRow(), PassRow(), portholeColor(), Remark() (+7 more)
+Nodes (17): heading(), path(), AlertChoice, Alerts(), Meteors(), Notice(), PageRow(), PassRow() (+9 more)
 
 ### Community 58 - "Clouds"
-Cohesion: 0.24
-Nodes (7): Clouds, drawLine(), drawNight(), drawVeil(), Frieze(), NightScale, skyTint()
+Cohesion: 0.22
+Nodes (8): Clouds, drawLine(), drawNight(), drawVeil(), Frieze(), nightBand(), NightScale, skyTint()
 
 ### Community 59 - "SkyMesh"
-Cohesion: 0.21
-Nodes (4): Relief, Plane, SkyMesh, touchScore()
+Cohesion: 0.15
+Nodes (6): faintestMagnitude(), Relief, Plane, SkyMesh, touchScore(), SkyMeshTest
+
+### Community 60 - "TargetTest"
+Cohesion: 0.15
+Nodes (9): altitudes(), course(), highlights(), latitudeToSee(), Sky, starKind(), ArcMoon, bests() (+1 more)
 
 ### Community 61 - "TonightWords.kt"
-Cohesion: 0.27
-Nodes (12): asHour(), hourOf(), local(), dates(), details(), eveningOf(), halfHour(), headline() (+4 more)
+Cohesion: 0.30
+Nodes (12): local(), dates(), details(), eveningOf(), halfHour(), headline(), nightDates(), reign() (+4 more)
 
-### Community 64 - "Shower"
-Cohesion: 0.15
-Nodes (13): Shower, DELTA_AQUARIIDS, DRACONIDS, ETA_AQUARIIDS, GEMINIDS, LEONIDS, LYRIDS, NORTHERN_TAURIDS (+5 more)
+### Community 63 - "NightEvent"
+Cohesion: 0.14
+Nodes (18): isOver(), bandArt(), bandHeight(), BandScale, beads(), beadWidth(), coming(), Layout (+10 more)
 
-### Community 65 - ".search"
-Cohesion: 0.29
-Nodes (3): match(), typos(), CitiesTest
-
-### Community 66 - "SkySearch"
-Cohesion: 0.27
-Nodes (5): fold(), foldStar(), SkySearch, Entry, SkySearchTest
+### Community 64 - "Link"
+Cohesion: 0.36
+Nodes (6): intent(), Link, Place, Tonight, Visit, takeLink()
 
 ### Community 69 - ".moveTo"
-Cohesion: 0.25
-Nodes (4): hills(), MissingPlaceArt(), sparkle(), moonPath()
+Cohesion: 0.21
+Nodes (8): AlignHint(), CameraLayer(), ShutArt(), shutter(), hills(), missingPlace(), nightLand(), sparkle()
 
 ### Community 70 - "BeadRow"
+Cohesion: 0.38
+Nodes (8): BeadRow(), MeteorArt(), PassDome(), Pearl(), StarMark(), SunMark(), nightColor(), Header()
+
+### Community 74 - "Lens"
+Cohesion: 0.18
+Nodes (6): Immersion, Lens, CameraImage(), lensOf(), lens(), LensTest
+
+### Community 78 - "Tonight"
+Cohesion: 0.39
+Nodes (16): Tonight, fitting(), BandArt(), Label(), Line(), Moon(), MoonArt(), Night() (+8 more)
+
+### Community 79 - "Art.kt"
+Cohesion: 0.19
+Nodes (10): portraitShare(), nightStars(), cookie(), eventArt(), moonArt(), night(), pearl(), picture() (+2 more)
+
+### Community 83 - "Context"
+Cohesion: 0.21
+Nodes (3): sampleNight(), TonightReceiver, TonightWidget
+
+### Community 87 - "ViewpointTest.kt"
 Cohesion: 0.35
-Nodes (8): BeadRow(), MeteorArt(), PassDome(), Pearl(), StarMark(), SunMark(), brandPolygon(), brandStar()
+Nodes (3): direction(), project(), ViewpointTest
 
-### Community 77 - "Place"
-Cohesion: 0.62
-Nodes (3): Place, Cities, City
+### Community 108 - "SkyState.kt"
+Cohesion: 0.15
+Nodes (4): constellationAt(), bolometricCorrection(), starRadius(), Aim
 
-### Community 78 - "PassageKind"
-Cohesion: 0.40
-Nodes (5): Passage, PassageKind, ALWAYS_UP, NEVER_UP, RISES_AND_SETS
+### Community 114 - "TimeArcPanel.kt"
+Cohesion: 0.08
+Nodes (4): Speed, HOUR, MINUTE, MINUTES
 
 ## Knowledge Gaps
-- **68 isolated node(s):** `SEND`, `CLOUDY`, `OVER`, `DONE`, `VISIBLE` (+63 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 351 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **32 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **76 isolated node(s):** `BRIGHT`, `CLEAR`, `BREAK`, `PARTLY`, `OVERCAST` (+71 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 405 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **58 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `SkyState` connect `SkyState` to `TargetSheet.kt`, `Pilot`, `TargetScreenTest`, `SkyInteractionTest.kt`, `Viewpoint`, `TimeArcPanel`, `PlaceSheet.kt`, `SkyScreen.kt`, `Frieze.kt`, `Target`, `TimeArcPanel.kt`, `Catalog`, `MainActivity.kt`, `Course`, `.fiche`, `SkyContent`, `AlertsTest.kt`, `Facts`, `SkyState.kt`, `Online`, `SkyStateTest`, `SearchPanel`, `TimeArc`, `TonightPage`, `Clouds`, `SettingsStore`, `.moveTo`, `BeadRow`, `Ephemeris.kt`, `.page`?**
-  _High betweenness centrality (0.162) - this node is a cross-community bridge._
-- **Are the 6 inferred relationships involving `SkyState` (e.g. with `Bearing` and `Ephemeris`) actually correct?**
-  _`SkyState` has 6 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `SEND`, `CLOUDY`, `OVER` to the rest of the system?**
-  _68 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Why does `SkyState` connect `SkyState` to `TargetSheet.kt`, `Pilot`, `SkyContent`, `SkyInteractionTest.kt`, `Viewpoint`, `TimeArcPanel`, `PlaceSheet.kt`, `SkyScreen.kt`, `SolarBody`, `HeightCurve.kt`, `Catalog`, `MainActivity.kt`, `Course`, `TonightScreen.kt`, `Words.kt`, `Target`, `IssPass`, `Online`, `SkyStateTest`, `SearchPanel`, `TimeArc`, `TimeArcPanel.kt`, `heading`, `Clouds`, `.moveTo`, `BeadRow`, `Ephemeris.kt`, `Lens`, `ClockFace`, `SettingsStore`, `SkyState.kt`, `.page`, `TimeArcPanel.kt`?**
+  _High betweenness centrality (0.115) - this node is a cross-community bridge._
+- **Are the 7 inferred relationships involving `SkyState` (e.g. with `Bearing` and `Ephemeris`) actually correct?**
+  _`SkyState` has 7 INFERRED edges - model-reasoned connections that need verification._
+- **What connects `BRIGHT`, `CLEAR`, `BREAK` to the rest of the system?**
+  _76 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `TargetSheet.kt` be split into smaller, more focused modules?**
-  _Cohesion score 0.08235294117647059 - nodes in this community are weakly interconnected._
-- **Why does `Place` connect `Place` to `TargetScreenTest`, `Events.kt`, `SkyInteractionTest.kt`, `SkyPainter.kt`, `Viewpoint`, `PlaceSheet.kt`, `Sky.kt`, `Settings.kt`, `MainActivity.kt`, `SkyState`, `Words.kt`, `.`levers, culminations et couchers conformes a JPL Horizons``, `AlertsTest.kt`, `SkyState.kt`, `star`, `Online.kt`, `bestSighting`, `MoonPhase`, `tonight`, `Online`, `SkyStateTest`, `SkyMeshTest`, `TimeArc`, `PlacePanelTest.kt`, `.search`, `Locator.kt`, `SettingsStore`, `.moveTo`, `Ephemeris.kt`, `.of`, `nextShowers`, `.page`?**
-  _High betweenness centrality (0.097) - this node is a cross-community bridge._
+  _Cohesion score 0.10052910052910052 - nodes in this community are weakly interconnected._
+- **Why does `Place` connect `SolarBody` to `SkyContent`, `Events.kt`, `SkyInteractionTest.kt`, `Iss.kt`, `Viewpoint`, `TimeArcPanel`, `bestSighting`, `PlaceSheet.kt`, `TonightWidget.kt`, `Showers.kt`, `PlacePanelTest.kt`, `HeightCurve.kt`, `Settings.kt`, `MainActivity.kt`, `SkyState`, `OnlineTest.kt`, `sin`, `IssPass`, `star`, `Online.kt`, `WidgetScreenTest.kt`, `MoonPhase`, `tonight`, `Online`, `SkyStateTest`, `TimeArc`, `SkyMesh`, `TargetTest`, `NightEvent`, `instant`, `Locator.kt`, `.moveTo`, `Ephemeris.kt`, `.of`, `WidgetScreenTest.kt`, `Context`, `SettingsStore`, `SkyState.kt`, `.page`?**
+  _High betweenness centrality (0.085) - this node is a cross-community bridge._
 - **Are the 19 inferred relationships involving `Sky` (e.g. with `watch()` and `Glimpse`) actually correct?**
   _`Sky` has 19 INFERRED edges - model-reasoned connections that need verification._
-- **Should `TargetScreenTest` be split into smaller, more focused modules?**
-  _Cohesion score 0.10168350168350168 - nodes in this community are weakly interconnected._
+- **Should `SkyContent` be split into smaller, more focused modules?**
+  _Cohesion score 0.05277262420119563 - nodes in this community are weakly interconnected._

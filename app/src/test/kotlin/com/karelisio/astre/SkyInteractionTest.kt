@@ -1,5 +1,6 @@
 package com.karelisio.astre
 
+import android.content.Intent
 import android.graphics.Picture
 import android.hardware.Sensor
 import android.hardware.SensorManager
@@ -11,6 +12,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.SemanticsActions
@@ -19,20 +23,29 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
+import androidx.work.testing.WorkManagerTestInitHelper
+import com.karelisio.astre.alerts.EXTRA_PASS
 import com.karelisio.astre.astro.Grenoble
 import com.karelisio.astre.astro.Sky
 import com.karelisio.astre.astro.SolarBody
 import com.karelisio.astre.astro.Target
 import com.karelisio.astre.astro.name
 import com.karelisio.astre.astro.vectors
-import com.karelisio.astre.data.Settings
+import com.karelisio.astre.data.Cities
+import com.karelisio.astre.data.City
+import com.karelisio.astre.data.Settings as AppSettings
 import com.karelisio.astre.data.SettingsStore
+import com.karelisio.astre.data.fetch
 import com.karelisio.astre.sky.Compass
 import com.karelisio.astre.sky.SkyAssets
 import com.karelisio.astre.sky.SkyState
 import com.karelisio.astre.sky.turnBefore
+import com.karelisio.astre.ui.Answer
+import com.karelisio.astre.ui.Locating
+import com.karelisio.astre.ui.PlacePanel
 import com.karelisio.astre.ui.SkyScreen
 import com.karelisio.astre.ui.theme.AstreTheme
+import java.net.UnknownHostException
 import java.time.Duration
 import java.time.Instant
 import java.util.function.LongSupplier
@@ -43,6 +56,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
@@ -88,11 +102,18 @@ class SkyInteractionTest : CaptureTest() {
         assertTrue(what, ready())
     }
 
-    private fun open(): ActivityController<MainActivity> {
+    private fun open(intent: Intent? = null): ActivityController<MainActivity> {
         // Des images toutes les 8 ms de temps simulé ; sinon l'horloge avance d'elle-même et la boucle d'images ne rend jamais la main.
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(8))
-        return Robolectric.buildActivity(MainActivity::class.java).setup().also { opened = it }
+        return Robolectric.buildActivity(MainActivity::class.java, intent).setup().also { opened = it }
+    }
+
+    /** Hors ligne : aucun test ne touche au réseau. */
+    @Before
+    fun unplug() {
+        fetch = { _, _ -> throw UnknownHostException() }
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
     }
 
     /** L'horloge d'images de Compose survit au test : une image restée en attente la bloquerait pour le suivant. */
@@ -148,7 +169,7 @@ class SkyInteractionTest : CaptureTest() {
         val compass = Compass(app)
         val activity = open()
         val window = activity.get().window
-        activity.get().setContent { AstreTheme { SkyScreen(state, compass, null, {}, {}) } }
+        activity.get().setContent { AstreTheme { SkyScreen(state, compass, AppSettings(null, false), {}, {}, {}, {}) } }
         app.resources.displayMetrics.run { state.view.resize(widthPixels.toFloat(), heightPixels.toFloat()) }
         idle(100)
         assertTrue(sensors.hasListener(compass))
@@ -206,7 +227,7 @@ class SkyInteractionTest : CaptureTest() {
         val state = SkyState(SkyAssets(app), Grenoble)
         val activity = open()
         val window = activity.get().window
-        activity.get().setContent { AstreTheme { SkyScreen(state, Compass(app), null, {}, {}) } }
+        activity.get().setContent { AstreTheme { SkyScreen(state, Compass(app), AppSettings(null, false), {}, {}, {}, {}) } }
         app.resources.displayMetrics.run { state.view.resize(widthPixels.toFloat(), heightPixels.toFloat()) }
         val arc = window.center("Heure du ciel").let { window.find("Heure du ciel")!!.boundsInRoot }
         assertEquals(null, window.find("Maintenant"))
@@ -255,7 +276,7 @@ class SkyInteractionTest : CaptureTest() {
         val activity = open()
         val window = activity.get().window
         val back = activity.get().onBackPressedDispatcher
-        activity.get().setContent { AstreTheme { SkyScreen(state, Compass(app), null, {}, {}) } }
+        activity.get().setContent { AstreTheme { SkyScreen(state, Compass(app), AppSettings(null, false), {}, {}, {}, {}) } }
         app.resources.displayMetrics.run { state.view.resize(widthPixels.toFloat(), heightPixels.toFloat()) }
         window.center("Rechercher")
         val jupiter = Target.Body(SolarBody.JUPITER)
@@ -308,11 +329,60 @@ class SkyInteractionTest : CaptureTest() {
     }
 
     @Test
+    fun `ce soir s'ouvre, un evenement y emmene le ciel, le retour referme`() {
+        val state = nightSky()
+        val activity = open()
+        val window = activity.get().window
+        activity.get().setContent { AstreTheme { SkyScreen(state, Compass(app), AppSettings(null, false), {}, {}, {}, {}) } }
+        app.resources.displayMetrics.run { state.view.resize(widthPixels.toFloat(), heightPixels.toFloat()) }
+        window.tap(window.center("Ce soir"))
+        await("frise") { window.find("Coucher du Soleil") != null }
+        activity.get().onBackPressedDispatcher.onBackPressed()
+        idle(1500)
+        await("refermé") { window.find("Coucher du Soleil") == null }
+        window.tap(window.center("Ce soir"))
+        fun jupiter() = window.decorView.roots().flatMap { it.measureAndLayoutForTest(); it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true) }
+            .firstOrNull { node -> node.config.contains(SemanticsActions.OnClick) && node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Jupiter" } }
+        await("Jupiter") { jupiter() != null }
+        jupiter()!!.config[SemanticsActions.OnClick].action!!.invoke()
+        idle(2500)
+        assertEquals(Target.Body(SolarBody.JUPITER), state.selection)
+        assertTrue(state.shifted)
+    }
+
+    @Test
+    fun `le clavier ne valide pas la reponse d'avant`() {
+        val chosen = ArrayList<City>()
+        val lyon = Cities(app.assets.open("villes.bin")).search("Lyon").first()
+        var query by mutableStateOf("Lyon")
+        val window = open().also { it.get().setContent { AstreTheme { PlacePanel(null, query, {}, Answer("Lyon", listOf(lyon)), Locating.IDLE, false, {}, { city -> chosen += city }, {}) } } }.get().window
+        fun search() = window.decorView.roots().flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true) }.firstNotNullOf { it.config.getOrNull(SemanticsActions.OnImeAction) }.action!!.invoke()
+        await("champ") { window.find("Lyon") != null }
+        query = "Paris"
+        idle(100)
+        search()
+        assertTrue(chosen.isEmpty())
+        query = "Lyon"
+        idle(100)
+        search()
+        assertEquals(listOf(lyon), chosen)
+    }
+
+    @Test
+    fun `une notification ouvre l'ISS`() {
+        val soon = System.currentTimeMillis() + 600_000
+        val activity = open(Intent().putExtra(EXTRA_PASS, soon))
+        val window = activity.get().window
+        await("fiche") { window.find("ISS") != null }
+        assertFalse(activity.get().intent.hasExtra(EXTRA_PASS))
+    }
+
+    @Test
     fun `chercher une etoile, puis la viser`() {
         val state = nightSky()
         val activity = open()
         val window = activity.get().window
-        activity.get().setContent { AstreTheme { SkyScreen(state, Compass(app), null, {}, {}) } }
+        activity.get().setContent { AstreTheme { SkyScreen(state, Compass(app), AppSettings(null, false), {}, {}, {}, {}) } }
         app.resources.displayMetrics.run { state.view.resize(widthPixels.toFloat(), heightPixels.toFloat()) }
         window.tap(window.center("Rechercher"))
         await("panneau") { ShadowDialog.getLatestDialog()?.window?.find("Visible maintenant") != null }
@@ -348,7 +418,7 @@ class SkyInteractionTest : CaptureTest() {
         window.tap(window.center("Nuit rouge"))
 
         val store = SettingsStore(app)
-        var kept = Settings(null, false)
+        var kept = AppSettings(null, false)
         await("réglages") {
             kept = runBlocking { store.settings.first() }
             kept.spot != null && kept.redNight

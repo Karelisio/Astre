@@ -6,6 +6,7 @@ import android.graphics.BitmapShader
 import android.graphics.Shader
 import android.util.Half
 import androidx.core.graphics.createBitmap
+import com.karelisio.astre.astro.Orbit
 import com.karelisio.astre.astro.Place
 import com.karelisio.astre.astro.Sky
 import com.karelisio.astre.astro.SolarBody
@@ -17,8 +18,8 @@ import kotlin.math.sin
  * Le ciel et sa lumière à un instant donné. Construit hors du fil principal, puis lu par le dessin. `light` : hauteur du Soleil
  * à garder pour la lumière, quand le temps file trop vite pour montrer chaque jour.
  */
-class Ephemeris(instant: Instant, place: Place, atmosphere: Atmosphere, light: Float? = null) {
-    val sky = Sky(instant, place)
+class Ephemeris(instant: Instant, place: Place, atmosphere: Atmosphere, light: Float? = null, orbit: Orbit? = null) {
+    val sky = Sky(instant, place, orbit)
 
     /** Lumière du ciel autour du Soleil : voir [Atmosphere.fill]. */
     val light: BitmapShader

@@ -45,7 +45,9 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /** L'étoile à quatre branches de l'icône, de rayon 1. */
-internal fun brandStar() = RoundedPolygon.star(4, 1f, .3f, CornerRounding(.1f), CornerRounding(.35f)).toPath().asComposePath()
+internal fun brandStar() = brandPolygon().toPath().asComposePath()
+
+internal fun brandPolygon() = RoundedPolygon.star(4, 1f, .3f, CornerRounding(.1f), CornerRounding(.35f))
 
 /** Échelle du dessin : le temps en largeur, la hauteur dans le ciel de bas en haut. */
 private class CurveScale(val course: Course, val size: Size, density: Density) {
@@ -123,11 +125,16 @@ private fun Density.drawCourse(
     val rising = Brush.verticalGradient(0f to Color.Transparent, .35f to Color.Black.copy(alpha = .25f), 1f to Color.Black, endY = scale.horizon)
     val under = Brush.verticalGradient(listOf(color.copy(alpha = .42f), color.copy(alpha = .02f)), scale.y(course.altitudes.max()), scale.horizon)
     val ground = if (red) Color.Black else Color(0xFF060A18)
+    // Un passage de l'ISS dure quelques minutes, une nuit des heures.
+    val pass = course.pass
     val step = if (width / ((course.end - course.start) / 3_600_000f) < 30.dp.toPx()) 3 else 2
-    val marks = generateSequence(local(course.start).withMinute(0).withSecond(0).withNano(0).plusHours(1)) { it.plusHours(1) }
+    val marks = (if (pass != null) (course.start / 60_000 + 1..course.end / 60_000).asSequence().filter { it % 2 == 0L }.map { (it * 60_000).asHour() to scale.x(it * 60_000) }
+    else generateSequence(local(course.start).withMinute(0).withSecond(0).withNano(0).plusHours(1)) { it.plusHours(1) }
         .takeWhile { it.toInstant().toEpochMilli() < course.end }.filter { it.hour % step == 0 }
-        .map { it.hour.toString() + " h" to scale.x(it.toInstant().toEpochMilli()) }.filter { it.second in 22.dp.toPx()..width - 22.dp.toPx() }.toList()
-    val ends = listOfNotNull(course.passage.rise, course.passage.set).map { it.toEpochMilli() }.filter { it in course.start..course.end }.map(scale::x)
+        .map { it.hour.toString() + " h" to scale.x(it.toInstant().toEpochMilli()) })
+        .filter { it.second in 22.dp.toPx()..width - 22.dp.toPx() }.toList()
+    val lit = pass?.sight?.run { scale.x(start.epochMillis)..scale.x(end.epochMillis) } ?: if (pass == null) 0f..width else 0f..0f
+    val ends = listOfNotNull(course.passage.rise, course.passage.set).filter { pass == null }.map { it.toEpochMilli() }.filter { it in course.start..course.end }.map(scale::x)
     val best = course.best?.let { scale.point(it.instant.toEpochMilli()) }
     val halo = best?.let { Brush.radialGradient(listOf(gold.copy(alpha = .5f), Color.Transparent), it, 24.dp.toPx()) }
     return {
@@ -135,7 +142,9 @@ private fun Density.drawCourse(
         drawRect(dusk, size = Size(width, scale.horizon))
         drawRect(rising, size = Size(width, scale.horizon), blendMode = BlendMode.DstIn)
         drawContext.canvas.restore()
-        clipRect(bottom = scale.horizon) {
+        // Dans l'ombre de la Terre, l'ISS continue sans qu'on la voie.
+        if (pass != null) clipRect(bottom = scale.horizon) { drawPath(line, color.copy(alpha = .3f), style = Stroke(1.5f.dp.toPx())) }
+        clipRect(left = lit.start, right = lit.endInclusive, bottom = scale.horizon) {
             drawPath(area, under)
             drawPath(line, color, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }

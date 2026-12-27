@@ -22,7 +22,7 @@ suspend fun locate(context: Context): Place? {
     val known = providers.mapNotNull(manager::getLastKnownLocation).maxByOrNull { it.time }
     val location = if (known != null && System.currentTimeMillis() - known.time < FRESH) known else {
         val provider = listOf(LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER).firstOrNull { it in providers }
-        provider?.let { withTimeoutOrNull(PATIENCE) { manager.current(it, context) } } ?: known
+        provider?.let { withTimeoutOrNull(PATIENCE) { manager.current(it, context) } }
     }
     return location?.let { Place(it.latitude, it.longitude) }
 }

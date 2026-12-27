@@ -81,6 +81,7 @@ import com.karelisio.astre.data.locate
 import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -97,11 +98,11 @@ internal fun PlaceSheet(spot: Spot?, onSpot: (Spot) -> Unit, onDismiss: () -> Un
     var locating by remember { mutableStateOf(Locating.IDLE) }
     var query by rememberSaveable { mutableStateOf("") }
     val cities by produceState<Cities?>(null) { value = withContext(Dispatchers.Default) { Cities(context.assets.open("villes.bin")) } }
-    val results by produceState(emptyList<City>(), query, cities) {
-        value = withContext(Dispatchers.Default) {
-            cities?.run { if (query.isBlank()) all.asSequence().filter { it.isFrench }.take(12).toList() else search(query) }.orEmpty()
-        }
+    val results by produceState<Answer<City>?>(null, query, cities) {
+        val asked = query
+        value = cities?.let { withContext(Dispatchers.Default) { Answer(asked, if (asked.isBlank()) it.all.asSequence().filter { city -> city.isFrench }.take(12).toList() else it.search(asked)) } }
     }
+    var location by remember { mutableStateOf<Job?>(null) }
 
     ModalBottomSheet(onDismiss, sheetState = sheet) {
         RedNightBars()
@@ -115,7 +116,7 @@ internal fun PlaceSheet(spot: Spot?, onSpot: (Spot) -> Unit, onDismiss: () -> Un
         @SuppressLint("MissingPermission") // appelée une fois l'autorisation accordée
         fun search() {
             locating = Locating.SEARCHING
-            scope.launch {
+            location = scope.launch {
                 val place = locate(context)
                 locating = if (place == null) Locating.FAILED else Locating.IDLE
                 if (place != null) {
@@ -130,9 +131,13 @@ internal fun PlaceSheet(spot: Spot?, onSpot: (Spot) -> Unit, onDismiss: () -> Un
             if (granted) search() else locating = Locating.REFUSED
         }
         PlacePanel(
-            spot, query, onQuery = { query = it }, results.takeIf { cities != null }, locating, ValueAnimator.areAnimatorsEnabled(),
+            spot, query, onQuery = { query = it }, results, locating, ValueAnimator.areAnimatorsEnabled(),
             onMine = { permission.launch(Manifest.permission.ACCESS_COARSE_LOCATION) },
-            onCity = { choose(Spot(it.name, it.place, measured = false)) },
+            onCity = {
+                // La position cherchée arriverait trop tard, et prendrait la place de la ville.
+                location?.cancel()
+                choose(Spot(it.name, it.place, measured = false))
+            },
             onSettings = {
                 context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
             },
@@ -140,13 +145,13 @@ internal fun PlaceSheet(spot: Spot?, onSpot: (Spot) -> Unit, onDismiss: () -> Un
     }
 }
 
-/** `results` : null tant que la liste des villes n'est pas lue. */
+/** `results` : null tant que la liste des villes n'est pas lue. Voir [Answer]. */
 @Composable
 internal fun PlacePanel(
     spot: Spot?,
     query: String,
     onQuery: (String) -> Unit,
-    results: List<City>?,
+    results: Answer<City>?,
     locating: Locating,
     animate: Boolean,
     onMine: () -> Unit,
@@ -170,7 +175,7 @@ private fun ColumnScope.PlaceSearch(
     spot: Spot?,
     query: String,
     onQuery: (String) -> Unit,
-    results: List<City>?,
+    results: Answer<City>?,
     locating: Locating,
     onMine: () -> Unit,
     onCity: (City) -> Unit,
@@ -204,14 +209,14 @@ private fun ColumnScope.PlaceSearch(
         singleLine = true,
         shape = MaterialTheme.shapes.extraLarge,
         keyboardOptions = KeyboardOptions(KeyboardCapitalization.Words, autoCorrectEnabled = false, imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions { if (query.isNotBlank()) results?.firstOrNull()?.let(onCity) },
+        keyboardActions = KeyboardActions { if (query.isNotBlank()) results?.takeIf { it.query == query }?.list?.firstOrNull()?.let(onCity) },
         colors = TextFieldDefaults.colors(
             focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
             focusedContainerColor = colors.surfaceContainerHighest, unfocusedContainerColor = colors.surfaceContainerHighest,
         ),
     )
     Spacer(Modifier.size(12.dp))
-    if (results != null && results.isEmpty() && query.isNotBlank()) {
+    if (results != null && results.list.isEmpty() && query.isNotBlank()) {
         Text(
             stringResource(R.string.place_none), Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
             style = type.bodyLarge, color = colors.onSurfaceVariant,
@@ -221,7 +226,7 @@ private fun ColumnScope.PlaceSearch(
     // Le meilleur résultat reste en vue quand la frappe change la liste.
     LaunchedEffect(results) { list.scrollToItem(0) }
     LazyColumn(Modifier.weight(1f).clip(MaterialTheme.shapes.large), list, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        val cities = results.orEmpty()
+        val cities = results?.list.orEmpty()
         itemsIndexed(cities, key = { _, city -> "${city.name} ${city.place}" }) { index, city ->
             val outer = 20.dp
             val inner = 4.dp

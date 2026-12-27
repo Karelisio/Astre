@@ -42,6 +42,9 @@ class Labels(count: Int, private val margin: Float, private val animate: Boolean
         return shown[id]
     }
 
+    /** Le nom `id` était-il invisible à l'image précédente ? */
+    fun isHidden(id: Int) = lastFrame[id] != frame - 1 || shown[id] < .02f
+
     /** Le nom affiché sous ce point, ou -1. */
     fun at(x: Float, y: Float): Int {
         for (i in 0 until size step 4) {

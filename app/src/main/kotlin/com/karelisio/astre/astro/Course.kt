@@ -21,6 +21,8 @@ class Course internal constructor(
     val passage: Passage,
     /** Meilleur moment de la nuit, ou null si rien n'est à voir ; toujours null pour le Soleil. */
     val best: Sighting?,
+    /** Pour l'ISS seulement : le passage que montre ce trajet. */
+    val pass: IssPass? = null,
 ) {
     fun fraction(epochMillis: Long) = ((epochMillis - start).toDouble() / (end - start)).toFloat()
 
@@ -52,6 +54,7 @@ fun course(target: Target, catalog: Catalog, arc: TimeArc, epochMillis: Long): C
         is Target.Body -> bestSighting(target.body, night)
         is Target.Star -> bestSighting(vectors, target.index, catalog.magnitude[target.index], night)
         is Target.Figure -> bestSighting(vectors, target.index, 2.5f, night)
+        Target.Iss -> error("Voir issCourse")
     }
     // Le passage qui contient ce meilleur moment, sinon celui de la nuit.
     val at = best?.instant ?: Instant.ofEpochMilli(arc.start)
@@ -59,6 +62,30 @@ fun course(target: Target, catalog: Catalog, arc: TimeArc, epochMillis: Long): C
     return Course(
         target, start, end, altitudes(target, catalog, place, start, end), altitudes(Target.Body(SolarBody.SUN), catalog, place, start, end), passage, best,
     )
+}
+
+/**
+ * Le trajet de l'ISS pendant son prochain passage visible ou, s'il n'y en a pas d'ici dix jours, pendant son prochain passage. Sans
+ * aucun passage, `pass` est null et le reste ne dit rien.
+ */
+fun issCourse(orbit: Orbit?, place: Place, epochMillis: Long): Course {
+    val pass = orbit?.nextSight(place, epochMillis) ?: orbit?.passes(place, epochMillis)?.firstOrNull()
+    val top = pass?.sight?.top ?: pass?.top ?: PassPoint(epochMillis, 0f, -90f)
+    val start = (pass?.rise?.epochMillis ?: epochMillis) - 60_000
+    val end = (pass?.set?.epochMillis ?: epochMillis) + 60_000
+    val iss = Glimpse()
+    val heights = FloatArray(SAMPLES)
+    val sun = FloatArray(SAMPLES) {
+        iss.at(orbit, start + (end - start) * it / (SAMPLES - 1), place)
+        heights[it] = iss.altitude.toFloat()
+        iss.sunAltitude.toFloat()
+    }
+    fun instant(point: PassPoint?) = point?.let { Instant.ofEpochMilli(it.epochMillis) }
+    val passage = Passage(
+        if (pass == null) PassageKind.NEVER_UP else PassageKind.RISES_AND_SETS, instant(pass?.rise), Instant.ofEpochMilli((pass?.top ?: top).epochMillis), instant(pass?.set),
+        (pass?.top ?: top).altitude, (pass?.top ?: top).azimuth,
+    )
+    return Course(Target.Iss, start, end, heights, sun, passage, pass?.sight?.top?.run { Sighting(Instant.ofEpochMilli(epochMillis), altitude, azimuth) }, pass)
 }
 
 private const val SAMPLES = 97
@@ -105,9 +132,9 @@ fun standing(course: Course, magnitude: Float, epochMillis: Long, altitude: Floa
         return if (altitude > HORIZON) Standing.VISIBLE else if (course.passage.kind == PassageKind.NEVER_UP) Standing.HIDDEN else Standing.RISES
     }
     if (course.passage.kind == PassageKind.NEVER_UP) return if (course.target is Target.Body) Standing.HIDDEN else Standing.NEVER
-    if (altitude >= LOWEST_SIGHTING && sunAltitude <= darkEnough(magnitude) + .3) return Standing.VISIBLE
+    if (altitude > HORIZON && sunAltitude <= darkEnough(magnitude) + .3) return Standing.VISIBLE
     val best = course.best ?: return Standing.HIDDEN
-    if (rise != null && epochMillis < rise) return Standing.RISES
+    if (rise != null && epochMillis < rise && altitude <= HORIZON) return Standing.RISES
     return if (epochMillis < best.instant.toEpochMilli()) Standing.TOO_BRIGHT else Standing.GONE
 }
 

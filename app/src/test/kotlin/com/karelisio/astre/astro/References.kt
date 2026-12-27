@@ -35,6 +35,8 @@ class Worst(private val title: String) {
         if (gap > (worst[family]?.first ?: -1.0)) worst[family] = gap to case
     }
 
+    fun of(family: String) = worst.getValue(family).first
+
     fun max() = worst.values.maxOf { it.first }
 
     fun print() = worst.forEach { (family, w) -> println("ECART $title, $family : ${"%.5f".format(w.first)} (${w.second})") }

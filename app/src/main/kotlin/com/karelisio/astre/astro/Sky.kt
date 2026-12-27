@@ -54,7 +54,7 @@ private const val DEGREES = (180 / PI).toFloat()
  * [compute] recalcule tout (hors du fil principal) ; [orient] ne refait que la matrice, sans allocation, à chaque image au besoin.
  * Un même objet ne se partage pas entre fils pendant un calcul.
  */
-class Sky(instant: Instant, place: Place) {
+class Sky(instant: Instant, place: Place, private val orbit: Orbit? = null) {
     /** Par lignes : est = m0 x + m1 y + m2 z ; nord = m3 x + m4 y + m5 z ; haut = m6 x + m7 y + m8 z. */
     val matrix = FloatArray(9)
 
@@ -88,6 +88,12 @@ class Sky(instant: Instant, place: Place) {
     /** Inclinaison des anneaux de Saturne vers la Terre, en degrés ; positive quand on voit leur face nord. */
     var ringTilt = 0f
         private set
+
+    /** L'ISS au dernier instant donné à [orient] ; sous les pieds si son orbite est inconnue ou trop vieille. */
+    val iss = Glimpse()
+
+    /** Sa direction, à la manière de [directions]. Elle bouge à chaque image, elle : [orient] la tient à jour. */
+    val station = FloatArray(3)
 
     private var baseMillis = 0L
     private var baseSidereal = 0.0
@@ -212,6 +218,8 @@ class Sky(instant: Instant, place: Place) {
             matrix[3 + i] = (cosLatitude * z - sinLatitude * meridian).toFloat()
             matrix[6 + i] = (sinLatitude * z + cosLatitude * meridian).toFloat()
         }
+        iss.at(orbit, epochMillis, place)
+        for (i in 0 until 3) station[i] = matrix[i] * iss.direction[0] + matrix[3 + i] * iss.direction[1] + matrix[6 + i] * iss.direction[2]
     }
 
     /** Azimut en degrés, de 0 à 360, du vecteur `index` d'un tableau x, y, z (celui du catalogue ou [directions]). */

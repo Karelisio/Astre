@@ -76,8 +76,10 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.karelisio.astre.R
+import com.karelisio.astre.astro.IssPass
 import com.karelisio.astre.astro.NightKind
 import com.karelisio.astre.astro.TimeArc
+import com.karelisio.astre.sky.STATION
 import com.karelisio.astre.sky.SkyState
 import com.karelisio.astre.sky.textPaint
 import com.karelisio.astre.ui.theme.LocalRedNight
@@ -151,7 +153,7 @@ private enum class Speed(val factor: Int, @param:StringRes val label: Int) {
 
 /**
  * La nuit en arc : on glisse l'étoile pour changer l'heure. L'heure et la date sont sous la voûte, la lecture et le calendrier
- * dans ses coins. Un repère de plus (passage de l'ISS) se place avec [TimeArc.fraction] et [ArcShape.point], dans [drawNight].
+ * dans ses coins. Les passages visibles de l'ISS y sont posés.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -169,11 +171,12 @@ internal fun TimeArcPanel(state: SkyState, onPickDate: () -> Unit, modifier: Mod
         // Hauteur de la voûte, plus une ligne pour les heures de coucher et de lever.
         val feet = with(density) { (shape.bottom + 14.dp.toPx() + inks.hours.textSize * 1.3f).toDp() }
         Box(Modifier.defaultMinSize(minHeight = feet).fillMaxWidth()) {
+            val passes = state.passes.filter { it.sight != null && it.sight.start.epochMillis > state.arc.start }
             Crossfade(state.arc, Modifier.matchParentSize(), animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()) { arc ->
                 Box(
                     // Un calque à part : l'étoile bouge à chaque image, pas la voûte.
                     Modifier.fillMaxSize().graphicsLayer {}.drawWithCache {
-                        val draw = drawNight(arc, shape, inks)
+                        val draw = drawNight(arc, shape, inks, passes)
                         onDrawBehind { draw() }
                     },
                 )
@@ -191,12 +194,16 @@ internal fun TimeArcPanel(state: SkyState, onPickDate: () -> Unit, modifier: Mod
                             down.consume()
                             state.holding = true
                             var hour = hourOf(state.epochMillis)
+                            var caught: Long? = null
                             fun seek(at: Offset) {
                                 val time = state.arc.epochMillis(shape.fraction(at.x, at.y))
-                                // Aimanté par le présent, à deux points près.
-                                val present = shape.point(state.arc.fraction(state.now))
-                                val near = (present - shape.point(shape.fraction(at.x, at.y))).getDistance() < 3.dp.toPx()
-                                state.seek(if (near && state.arc.holds(state.now, state.place)) state.now else time)
+                                // Aimanté par le présent et par les passages de l'ISS, trop brefs pour être visés, à trois points près.
+                                fun near(epochMillis: Long) = (shape.point(state.arc.fraction(epochMillis)) - shape.point(shape.fraction(at.x, at.y))).getDistance() < 3.dp.toPx()
+                                val now = state.now
+                                val pass = passes.firstOrNull { near(it.sight!!.start.epochMillis) }?.sight?.start?.epochMillis
+                                state.seek(if (near(now) && state.arc.holds(now, state.place)) now else pass ?: time)
+                                if (pass != null && pass != caught) view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                caught = pass
                                 if (hourOf(time) != hour) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                 hour = hourOf(time)
                             }
@@ -257,9 +264,10 @@ private fun Modifier.timeSlider(state: SkyState): Modifier {
         NightKind.POLAR_NIGHT -> stringResource(R.string.polar_night)
     }
     val moon = arc.moon?.let { stringResource(R.string.arc_moon, it.epochMillis.asHour()) }
+    val iss = state.passes.mapNotNull { it.sight?.start?.epochMillis }.filter { it > arc.start }.map { it.asHour() }.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.arc_iss, it.joinToString()) }
     return semantics {
         val time = local(state.minute * 60_000)
-        contentDescription = listOfNotNull(title, kind, moon).joinToString(". ")
+        contentDescription = listOfNotNull(title, kind, moon, iss).joinToString(". ")
         stateDescription = time.format(HourFormat) + ", " + time.format(DayFormat)
         progressBarRangeInfo = ProgressBarRangeInfo(state.arc.fraction(state.minute * 60_000), 0f..1f, steps = 60)
         setProgress {
@@ -307,6 +315,7 @@ private class ArcInks(density: Density, state: SkyState, val red: Boolean) {
     val night = if (red) Color.Black else Color(0xFF10163A)
     val moon = if (red) Color(0xFFE00000) else Color(0xFFF7F1E1)
     val gold = if (red) Color.Red else Color(0xFFFFD98A)
+    val station = if (red) Color.Red else Color(STATION or 0xFF000000.toInt())
     val hours = density.textPaint(state.assets.font, 500, 12.5.sp).apply {
         textAlign = Paint.Align.CENTER
         color = ink.copy(alpha = .85f).toArgb()
@@ -314,7 +323,7 @@ private class ArcInks(density: Density, state: SkyState, val red: Boolean) {
 }
 
 /** Prépare le dessin d'une nuit : la voûte teintée par les crépuscules, les heures, les étoiles de la nuit noire et la Lune. */
-private fun Density.drawNight(arc: TimeArc, shape: ArcShape, inks: ArcInks): DrawScope.() -> Unit {
+private fun Density.drawNight(arc: TimeArc, shape: ArcShape, inks: ArcInks, passes: List<IssPass>): DrawScope.() -> Unit {
     val degrees = (shape.spread * 180 / PI).toFloat()
     // Teintes à l'horizontale, l'arc avançant toujours vers la droite. Une image d'une ligne : autant de teintes que l'on veut.
     fun tints(alpha: (Float) -> Float): BitmapShader {
@@ -378,6 +387,15 @@ private fun Density.drawNight(arc: TimeArc, shape: ArcShape, inks: ArcInks): Dra
                 it.nativeCanvas.drawText(text, at.x, shape.bottom + 12.dp.toPx() + inks.hours.textSize, inks.hours)
             }
         }
+        for (pass in passes) {
+            val sight = pass.sight ?: continue
+            val f = arc.fraction((sight.start.epochMillis + sight.end.epochMillis) / 2)
+            val at = shape.point(f)
+            drawLine(inks.night, shape.point(f - .012f), shape.point(f + .012f), 9.dp.toPx(), StrokeCap.Round)
+            drawLine(inks.station, shape.point(f - .008f), shape.point(f + .008f), 5.dp.toPx(), StrokeCap.Round)
+            val above = shape.point(f, 14.dp.toPx())
+            drawStation(above, 7.dp.toPx(), inks.station, atan2(at.x - above.x, above.y - at.y) * 180 / PI.toFloat() + 180)
+        }
         val moon = arc.moon
         if (moon != null && moonPath != null) {
             val at = shape.point(arc.fraction(moon.epochMillis))
@@ -390,6 +408,13 @@ private fun Density.drawNight(arc: TimeArc, shape: ArcShape, inks: ArcInks): Dra
             }
         }
     }
+}
+
+/** Pictogramme de l'ISS : un corps rond entre deux ailes, envergure 2 x `radius`. */
+internal fun DrawScope.drawStation(at: Offset, radius: Float, color: Color, degrees: Float) = rotate(degrees, at) {
+    drawLine(color, at - Offset(radius * .5f, 0f), at + Offset(radius * .5f, 0f), radius * .14f)
+    drawCircle(color, radius * .24f, at)
+    for (side in listOf(-1f, 1f)) drawRect(color, at + Offset(side * radius * .7f - radius * .3f, -radius * .4f), Size(radius * .6f, radius * .8f))
 }
 
 /** Partie éclairée de la Lune, limbe éclairé vers le haut, centrée sur l'origine. */

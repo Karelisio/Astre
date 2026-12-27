@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.karelisio.astre.astro.Place
@@ -15,16 +17,22 @@ import kotlinx.coroutines.flow.map
 /** Lieu d'observation choisi. `measured` : vrai s'il vient de la position du téléphone, faux si c'est une ville choisie. */
 data class Spot(val name: String, val place: Place, val measured: Boolean)
 
-/** `spot` : dernier lieu choisi, null tant qu'il n'y en a pas. */
-data class Settings(val spot: Spot?, val redNight: Boolean)
+/**
+ * `spot` : dernier lieu choisi, null tant qu'il n'y en a pas. `alerts` : prévenir des passages de l'ISS, sauf si les nuages prévus
+ * dépassent `cloudLimit` pour cent du ciel. `handled` : début du dernier passage traité, annoncé ou non.
+ */
+data class Settings(val spot: Spot?, val redNight: Boolean, val alerts: Boolean = false, val cloudLimit: Int = 40, val handled: Long = 0)
 
-private val Context.store by preferencesDataStore("reglages", ReplaceFileCorruptionHandler { emptyPreferences() })
+internal val Context.store by preferencesDataStore("reglages", ReplaceFileCorruptionHandler { emptyPreferences() })
 
 private val NAME = stringPreferencesKey("lieu_nom")
 private val LATITUDE = doublePreferencesKey("lieu_latitude")
 private val LONGITUDE = doublePreferencesKey("lieu_longitude")
 private val MEASURED = booleanPreferencesKey("lieu_mesure")
 private val RED_NIGHT = booleanPreferencesKey("nuit_rouge")
+private val ALERTS = booleanPreferencesKey("alertes")
+private val CLOUD_LIMIT = intPreferencesKey("alertes_nuages")
+private val HANDLED = longPreferencesKey("alertes_dernier")
 
 /** Réglages gardés sur le téléphone. Pour en ajouter un : une clé, un champ de [Settings] et une fonction d'écriture. */
 class SettingsStore(context: Context) {
@@ -36,7 +44,7 @@ class SettingsStore(context: Context) {
         val longitude = it[LONGITUDE]
         Settings(
             if (name == null || latitude == null || longitude == null) null else Spot(name, Place(latitude, longitude), it[MEASURED] == true),
-            it[RED_NIGHT] == true,
+            it[RED_NIGHT] == true, it[ALERTS] == true, it[CLOUD_LIMIT] ?: 40, it[HANDLED] ?: 0,
         )
     }
 
@@ -51,5 +59,17 @@ class SettingsStore(context: Context) {
 
     suspend fun setRedNight(on: Boolean) {
         store.edit { it[RED_NIGHT] = on }
+    }
+
+    suspend fun setAlerts(on: Boolean) {
+        store.edit { it[ALERTS] = on }
+    }
+
+    suspend fun setCloudLimit(percent: Int) {
+        store.edit { it[CLOUD_LIMIT] = percent }
+    }
+
+    suspend fun setHandled(start: Long) {
+        store.edit { it[HANDLED] = start }
     }
 }

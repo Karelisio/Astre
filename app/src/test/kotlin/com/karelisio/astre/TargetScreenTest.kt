@@ -10,6 +10,7 @@ import com.karelisio.astre.astro.SolarBody
 import com.karelisio.astre.astro.Target
 import com.karelisio.astre.data.SkySearch
 import com.karelisio.astre.sky.SkyState
+import com.karelisio.astre.ui.Answer
 import com.karelisio.astre.ui.SearchPanel
 import com.karelisio.astre.ui.SkyContent
 import com.karelisio.astre.ui.TargetSheet
@@ -86,7 +87,7 @@ class TargetScreenTest : CaptureTest() {
 
     private fun search(name: String, date: String, query: String, vararg variants: Variant) {
         val state = sky(date)
-        val found = if (query.isBlank()) null else find(state, SkySearch(catalog), query)
+        val found = if (query.isBlank()) null else Answer(query, find(state, SkySearch(catalog), query))
         val suggestions = suggest(state)
         captureVariants("recherche-$name", *variants) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLow) {

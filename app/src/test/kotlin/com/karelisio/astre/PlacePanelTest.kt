@@ -14,6 +14,7 @@ import com.karelisio.astre.astro.Grenoble
 import com.karelisio.astre.data.Cities
 import com.karelisio.astre.data.Spot
 import com.karelisio.astre.ui.Locating
+import com.karelisio.astre.ui.Answer
 import com.karelisio.astre.ui.PlacePanel
 import java.io.File
 import org.junit.Test
@@ -28,7 +29,7 @@ class PlacePanelTest : CaptureTest() {
             Surface(shape = BottomSheetDefaults.ExpandedShape, color = BottomSheetDefaults.ContainerColor) {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     BottomSheetDefaults.DragHandle()
-                    PlacePanel(spot, query, {}, results, locating, animate = false, {}, {}, {})
+                    PlacePanel(spot, query, {}, Answer(query, results), locating, animate = false, {}, {}, {})
                 }
             }
         }

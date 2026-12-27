@@ -38,6 +38,10 @@ class Pilot(private val view: Viewpoint, animate: Boolean = true) {
         set(value) {
             field = value
             chasedY = Float.NaN
+            if (!value) return
+            // Un élan en cours reprendrait la main sur le vol.
+            speedX = 0f
+            speedY = 0f
         }
     private var chasedY = Float.NaN
     private var gapAzimuth = 0f

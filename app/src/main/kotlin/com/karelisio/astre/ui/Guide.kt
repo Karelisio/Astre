@@ -61,6 +61,7 @@ import com.karelisio.astre.sky.DEGREES
 import com.karelisio.astre.sky.GOLD
 import com.karelisio.astre.sky.PortraitPainter
 import com.karelisio.astre.sky.SkyState
+import com.karelisio.astre.sky.shade
 import com.karelisio.astre.sky.lockAngle
 import com.karelisio.astre.ui.theme.LocalRedNight
 import kotlin.math.abs
@@ -159,7 +160,6 @@ private class Sight(density: Density, red: Boolean) {
         }
     }
 
-    private fun shade(rgb: Int, alpha: Float) = (alpha.coerceIn(0f, 1f) * 255).toInt() shl 24 or rgb
 
     private companion object {
         const val STEPS = 40
@@ -179,7 +179,8 @@ internal fun GuideCard(state: SkyState, target: Target, painter: PortraitPainter
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Porthole(state, target, painter, 64.dp)
                 val name = target.name(catalog)
-                val locked = stringResource(R.string.guide_locked)
+                val waiting by remember(course) { derivedStateOf { course?.pass?.sight?.let { state.minute * 60_000 < it.start.epochMillis } == true } }
+                val locked = stringResource(if (waiting) R.string.guide_waiting else R.string.guide_locked)
                 val spoken = name + ", " + if (state.locked) locked else state.spokenWay
                 Column(
                     Modifier.weight(1f).padding(horizontal = 14.dp).clearAndSetSemantics {
@@ -202,7 +203,7 @@ internal fun GuideCard(state: SkyState, target: Target, painter: PortraitPainter
                     derivedStateOf {
                         state.minute
                         val sky = state.ephemeris.sky
-                        val low = sky.altitude(target.vectors(catalog, sky), target.index) < 0
+                        val low = sky.altitude(target.vectors(catalog, sky), target.index) < 0 || course.pass?.sight?.let { state.epochMillis < it.start.epochMillis } == true
                         here(course, catalog, sky, state.epochMillis) to low
                     }
                 }
@@ -224,10 +225,11 @@ internal fun GuideCard(state: SkyState, target: Target, painter: PortraitPainter
 private fun Below(state: SkyState, course: Course, at: Here) {
     val type = MaterialTheme.typography
     val colors = MaterialTheme.colorScheme
-    val time = (course.best?.instant ?: course.passage.culmination.takeIf { course.target.isSun() })?.toEpochMilli()
+    val sight = course.pass?.sight
+    val time = sight?.start?.epochMillis ?: (course.best?.instant ?: course.passage.culmination.takeIf { course.target.isSun() })?.toEpochMilli()
     val hopeless = time == null || at.standing == Standing.NEVER || at.standing == Standing.HIDDEN
     Text(
-        stringResource(R.string.guide_below) + ". " + if (hopeless) stringResource(R.string.guide_never) else if (at.standing == Standing.RISES) at.text + "." else "",
+        if (sight != null) at.text + "." else stringResource(R.string.guide_below) + ". " + if (hopeless) stringResource(R.string.guide_never) else if (at.standing == Standing.RISES) at.text + "." else "",
         Modifier.padding(horizontal = 6.dp), style = type.bodyLarge, color = colors.onSurfaceVariant,
     )
     if (!hopeless) {

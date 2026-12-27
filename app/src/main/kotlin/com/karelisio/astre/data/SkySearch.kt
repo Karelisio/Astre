@@ -23,6 +23,7 @@ class SkySearch(catalog: Catalog) {
     // Du plus connu au moins connu : à ressemblance égale, cet ordre départage.
     private val entries = buildList {
         for (body in SolarBody.entries) add(Entry(Target.Body(body), listOf(fold(body.label)), -10f))
+        add(Entry(Target.Iss, listOf("iss", "station spatiale internationale"), -10f))
         catalog.constellations.forEachIndexed { i, it -> add(Entry(Target.Figure(i), listOf(fold(it.name), fold(it.latinName)).distinct(), 2f * it.rank - 2.5f)) }
         for (star in 0 until catalog.size) {
             val proper = catalog.properName(star)

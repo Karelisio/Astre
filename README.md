@@ -1,8 +1,10 @@
 # Astre
 
-Une carte du ciel en temps réel pour Android 13 et plus, hors ligne et sans compte.
+Une carte du ciel en temps réel pour Android 13 et plus, sans compte. Tout marche hors ligne ; le réseau n'apporte que l'orbite de l'ISS et les nuages prévus.
 
 L'appli montre le ciel du lieu choisi, orienté par le téléphone ou au doigt. L'arc du bas fait voyager dans la nuit : on glisse l'étoile, on lance la lecture accélérée ou on choisit une date. La nuit rouge préserve la vue dans le noir. Toucher un astre, ou le chercher, ouvre sa fiche ; « Me guider » y mène.
+
+« Ce soir » déroule la nuit, du coucher au lever du Soleil : astres à voir et à quelle heure, passages de l'ISS, Lune, étoiles filantes, nuages. Une alerte, à activer là, prévient dix minutes avant un passage de l'ISS si le ciel s'annonce dégagé.
 
 ## Étapes manuelles
 
@@ -73,7 +75,6 @@ Pour publier, change `VERSION` et ajoute la section correspondante dans `CHANGEL
 - **Heure idéale d'un astre** : le moment où il est le plus haut quand le ciel est assez sombre pour lui. Lune et Vénus dès le coucher du Soleil ; étoiles brillantes quand le Soleil est 6° sous l'horizon ; étoiles moyennes 12° ; les plus faibles 15°. En dessous de 3° de hauteur, rien n'est proposé.
 - **Le rayon des étoiles est un ordre de grandeur**, déduit de leur couleur et de leur éclat : juste à 10 % près pour Sirius, à un facteur 2 près pour les géantes rouges.
 - **La Voie lactée est dessinée** : cinq contours réels, floutés, plus un grain et des volutes inventés.
-
 - **Toucher le ciel choisit l'astre le plus en vue** à moins de 24 dp du doigt : le Système solaire d'abord, puis l'éclat. Les compagnons d'une étoile double ne se choisissent pas. Ce qui n'est pas affiché ne se touche pas.
 - **Les portraits de la Lune, de Mars et de Mercure viennent de vraies cartes** ; ceux des autres planètes et des étoiles sont dessinés. Phase, inclinaison et face visible sont calculées pour tous. Une planète est montrée telle qu'on la verrait d'ici, zénith en haut.
 - **La Grande Tache rouge est toujours de notre côté** : sa vraie place dérive et demanderait des mesures récentes. Les nuages et les surfaces bougent bien plus vite qu'en vrai, et les taches du Soleil sont inventées.
@@ -83,6 +84,12 @@ Pour publier, change `VERSION` et ajoute la section correspondante dans `CHANGEL
 - **Le guidage suit le plus court chemin tant que l'astre est devant.** Derrière soi, la flèche fait tourner sur place plutôt que passer par-dessus la tête.
 - **Le viseur se verrouille à 3 % du champ**, entre 0,3 et 2,5°, et lâche un peu plus loin pour ne pas clignoter.
 - **Avec la fiche ouverte, le ciel ne se recentre qu'en navigation au doigt** : quand le téléphone tient la vue, elle reste où il pointe.
+- **Deux sites sont contactés, sans compte ni identifiant** : CelesTrak pour l'orbite de l'ISS, toutes les 2 h au plus ; Open-Meteo pour les nuages, une fois par heure au plus, avec un lieu arrondi à 0,1° (environ 10 km).
+- **L'ISS change d'orbite sans prévenir** : l'appli signale une orbite de plus de 3 jours, et n'annonce plus d'heure après 14.
+- **Un passage de l'ISS compte au-dessus de 10°**, quand elle est au soleil et que le Soleil est 4° sous l'horizon. Son éclat est approché : celui d'une sphère mate, alors que ses panneaux lancent parfois des reflets.
+- **Une alerte part aussi quand la météo est inconnue**, et le dit. Sans l'autorisation « Alarmes et rappels », elle vise vingt minutes d'avance, car le système peut la retarder.
+- **Le nombre d'étoiles filantes est un ordre de grandeur**, à la campagne : taux de l'IMO, réduit selon la hauteur du radiant et la Lune. Les sursauts ne sont pas prévus.
+- **« Ce soir » parle toujours de la nuit en cours ou à venir**, même si l'arc est ailleurs dans le temps.
 
 ## Sources et licences
 
@@ -96,7 +103,11 @@ Les textes complets sont dans `app/src/main/assets/licences/`.
 - Ces trois cartes sont prises dans [Stellarium](https://github.com/Stellarium/stellarium) v25.3.
 - Villes : [GeoNames](https://www.geonames.org), licence CC BY 4.0, par le paquet [geonamescache](https://github.com/yaph/geonamescache) 3.0.2. Modifié : choix selon la population, noms en français, format binaire.
 - Positions du Soleil, de la Lune et des planètes : [Astronomy Engine](https://github.com/cosinekitty/astronomy) de Don Cross, licence MIT, copié sans modification.
+- Orbite de l'ISS : [CelesTrak](https://celestrak.org) de T. S. Kelso.
+- Calcul de l'orbite : modèle SGP4 d'après Vallado, Crawford, Hujsak et Kelso, *Revisiting Spacetrack Report #3* (AIAA 2006-6753), porté en Kotlin depuis [python-sgp4](https://github.com/brandon-rhodes/python-sgp4) de Brandon Rhodes, licence MIT. Orbites basses seulement.
+- Nuages prévus : [Open-Meteo](https://open-meteo.com), licence CC BY 4.0, cité à côté des données.
+- Étoiles filantes : International Meteor Organization, par Stellarium (dates, taux, radiants).
 - Couleur et taille des étoiles : formules de Ballesteros (2012), Kim et al. (2002), Flower (1996) et Torres (2010).
-- Valeurs de référence des tests (`app/src/test/resources/`) : [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/) pour le Système solaire, SOFA/ERFA via [astropy](https://www.astropy.org) pour les étoiles.
+- Valeurs de référence des tests (`app/src/test/resources/`) : [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/) pour le Système solaire, SOFA/ERFA via [astropy](https://www.astropy.org) pour les étoiles, [Skyfield](https://rhodesmill.org/skyfield/) avec DE421 pour les passages de l'ISS, vecteurs publiés par Vallado pour SGP4.
 - Police [Jost](https://github.com/indestructible-type/Jost), licence SIL OFL 1.1, texte dans `app/src/main/assets/licences/Jost-OFL.txt`.
 - Lumière du ciel : modèle de diffusion simple d'après Hillaire (2020), masse d'air de Rozenberg (1966).

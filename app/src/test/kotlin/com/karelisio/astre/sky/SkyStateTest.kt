@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,6 +23,7 @@ class SkyStateTest : CaptureTest() {
     private val now = Instant.parse("2027-01-15T21:30:00Z").toEpochMilli()
     private val state = SkyState(SkyAssets(RuntimeEnvironment.getApplication()), Grenoble, clock = LongSupplier { now })
     private var nanos = 1L
+    private val first = state.ephemeris
 
     /** Fait passer des images de 8 ms. */
     private fun run(seconds: Float, each: () -> Unit = {}) = repeat((seconds / .008f).toInt()) {
@@ -48,6 +50,42 @@ class SkyStateTest : CaptureTest() {
             }
             assertEquals(0L, state.shift)
         }
+    }
+
+    @Test
+    fun `un voyage l'emporte sur l'elan du doigt`() {
+        state.view.resize(1000f, 2000f)
+        state.pilot.fling(4000f, 0f)
+        state.pilot.chasing = true
+        run(.1f)
+        assertTrue(state.pilot.chasing)
+    }
+
+    @Test
+    fun `un voyage de plusieurs mois ne change l'arc qu'une fois`() = runBlocking {
+        run(.1f)
+        val refresh = launch { state.refresh() }
+        while (state.ephemeris === first) delay(1)
+        val arcs = mutableSetOf(state.arc)
+        state.travelTo(now + 200 * 24 * HOUR)
+        repeat(200) {
+            run(.008f)
+            arcs += state.arc
+            delay(1)
+        }
+        withTimeout(20_000) { while (!state.arc.holds(state.epochMillis, Grenoble)) delay(1) }
+        arcs += state.arc
+        refresh.cancel()
+        assertEquals(2, arcs.size)
+    }
+
+    @Test
+    fun `a moins d'une seconde du present, c'est le present`() {
+        run(.1f)
+        state.travelTo(now + 700)
+        run(1.6f)
+        assertEquals(0L, state.shift)
+        assertFalse(state.shifted)
     }
 
     @Test

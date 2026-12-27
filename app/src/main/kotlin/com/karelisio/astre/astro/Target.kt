@@ -16,6 +16,11 @@ sealed interface Target {
     data class Star(override val index: Int) : Target
 
     data class Figure(override val index: Int) : Target
+
+    /** La Station spatiale internationale : elle traverse le ciel en quelques minutes. */
+    data object Iss : Target {
+        override val index get() = 0
+    }
 }
 
 /** Tableau de directions J2000 où lire la case [Target.index] : voir [Sky.azimuth] et [passage]. */
@@ -23,6 +28,7 @@ fun Target.vectors(catalog: Catalog, sky: Sky): FloatArray = when (this) {
     is Target.Body -> sky.directions
     is Target.Star -> catalog.directions
     is Target.Figure -> catalog.centers
+    Target.Iss -> sky.station
 }
 
 /** Une constellation compte comme une étoile moyenne : il faut une vraie nuit pour reconnaître son dessin. */
@@ -30,12 +36,14 @@ fun Target.magnitude(catalog: Catalog, sky: Sky): Float = when (this) {
     is Target.Body -> sky.magnitude[index]
     is Target.Star -> catalog.magnitude[index]
     is Target.Figure -> 2.5f
+    Target.Iss -> sky.iss.magnitude
 }
 
 fun Target.name(catalog: Catalog): String = when (this) {
     is Target.Body -> body.label
     is Target.Star -> catalog.properName(index) ?: catalog.designation(index)
     is Target.Figure -> catalog.constellations[index].name
+    Target.Iss -> "ISS"
 }
 
 /** Nature de l'astre, en clair : « planète géante gazeuse », « étoile supergéante rouge ». */
@@ -49,6 +57,7 @@ fun Target.kind(catalog: Catalog): String = when (this) {
     }
     is Target.Star -> starKind(catalog.temperature(index), catalog.luminosity(index))
     is Target.Figure -> "constellation"
+    Target.Iss -> "station spatiale internationale"
 }
 
 /**
@@ -112,7 +121,7 @@ fun lightAge(target: Target, catalog: Catalog, sky: Sky): String? = when (target
     is Target.Star -> lightYears(catalog.distance[target.index])?.let {
         "La lumière que tu vois est partie il y a ${if (it < 100) it.roundToInt().toString() else "environ " + rounded(it)} ans."
     }
-    is Target.Figure -> null
+    is Target.Figure, Target.Iss -> null
 }
 
 /** Deux chiffres significatifs : « 640 », « 1 400 ». */

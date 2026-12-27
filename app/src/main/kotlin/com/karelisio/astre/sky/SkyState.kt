@@ -1,6 +1,7 @@
 package com.karelisio.astre.sky
 
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -9,13 +10,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import com.karelisio.astre.astro.Catalog
 import com.karelisio.astre.astro.Course
+import com.karelisio.astre.astro.Clouds
+import com.karelisio.astre.astro.IssPass
+import com.karelisio.astre.astro.Orbit
 import com.karelisio.astre.astro.Place
 import com.karelisio.astre.astro.SolarBody
 import com.karelisio.astre.astro.Target
+import com.karelisio.astre.astro.TimeArc
 import com.karelisio.astre.astro.constellationAt
 import com.karelisio.astre.astro.course
 import com.karelisio.astre.astro.describeDirection
+import com.karelisio.astre.astro.issCourse
+import com.karelisio.astre.astro.passes
 import com.karelisio.astre.astro.timeArc
+import com.karelisio.astre.data.Received
 import com.karelisio.astre.astro.vectors
 import java.time.Instant
 import java.util.function.LongSupplier
@@ -23,10 +31,12 @@ import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.asin
 import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -65,6 +75,9 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
     var shift by mutableLongStateOf(0L)
         private set
 
+    /** Vrai quand le ciel affiché n'est pas celui de maintenant. Pour les textes : [shift] change à chaque image pendant un voyage. */
+    val shifted by derivedStateOf { shift != 0L }
+
     /** Vitesse du temps : 1 en temps réel. */
     var speed by mutableIntStateOf(1)
         private set
@@ -94,6 +107,27 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
     var arc by mutableStateOf(timeArc(epochMillis, place))
         private set
     var holding by mutableStateOf(false)
+
+    /** Orbite de l'ISS, null tant qu'elle n'a jamais été reçue. */
+    var orbit by mutableStateOf<Orbit?>(null)
+
+    /** Prévision des nuages du lieu, null si l'on n'en a pas. */
+    var clouds by mutableStateOf<Received<Clouds>?>(null)
+
+    /** Passages de l'ISS du jour et de la nuit de [arc], visibles ou non. */
+    var passes by mutableStateOf<List<IssPass>>(emptyList())
+        private set
+
+    private var passesOf: TimeArc? = null
+    private var passesFrom: Orbit? = null
+
+    /** Minute pour laquelle le trajet de l'ISS a été cherché. */
+    @Volatile
+    private var issAsked = 0L
+
+    /** Le passage à tracer dans le ciel : en cours, visible d'ici une demi-heure, ou choisi. À lire dans la phase de dessin. */
+    var pass: IssPass? = null
+        private set
 
     /** Horloge des images : la lire dans la phase de dessin suffit à redessiner. */
     var frameNanos by mutableLongStateOf(0L)
@@ -154,7 +188,8 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
     }
 
     private fun chase() {
-        pilot.chasing = selection != null && !pilot.following
+        // Sans orbite récente, l'ISS n'est nulle part.
+        pilot.chasing = selection != null && !pilot.following && (selection != Target.Iss || ephemeris.sky.iss.known)
         wantedField = Float.NaN
         if (!pilot.chasing) return
         point()
@@ -173,6 +208,14 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
         val v = target.vectors(assets.catalog, sky)
         val i = 3 * target.index
         for (row in 0 until 3) direction[row] = m[3 * row] * v[i] + m[3 * row + 1] * v[i + 1] + m[3 * row + 2] * v[i + 2]
+        // En attendant l'ISS, on regarde là où elle va s'allumer.
+        val start = if (target == Target.Iss) course?.pass?.sight?.start else null
+        if (start != null && epochMillis < start.epochMillis) {
+            val flat = cos(start.altitude / DEGREES)
+            direction[0] = flat * sin(start.azimuth / DEGREES)
+            direction[1] = flat * cos(start.azimuth / DEGREES)
+            direction[2] = sin(start.altitude / DEGREES)
+        }
         bearing.aim(view.axes, direction[0], direction[1], direction[2])
     }
 
@@ -197,6 +240,14 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
 
     /** Voyage continu jusqu'à un instant, en une seconde et demie au plus, même à des années de là. */
     fun travelTo(epochMillis: Long) = travel(epochMillis - now)
+
+    /** Ouvre la fiche d'un astre et emmène le ciel à cette heure-là. */
+    fun visit(target: Target?, epochMillis: Long) {
+        select(target)
+        // Ce qui a lieu en ce moment se regarde en direct.
+        if (abs(epochMillis - now) < 2 * MINUTE) returnToNow() else travelTo(epochMillis)
+        chase()
+    }
 
     /** Voyage jusqu'à un moment de l'astre choisi (null : maintenant), que la vue garde devant elle si le téléphone ne la tient pas. */
     fun travelToMoment(epochMillis: Long?) {
@@ -225,7 +276,8 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
     private fun arrive() {
         gap = 0.0
         gapSpeed = 0.0
-        shift = goal
+        // À moins d'une seconde du présent, c'est le présent.
+        shift = if (abs(goal) < 1000) 0 else goal
     }
 
     /** Lecture accélérée : `speed` secondes de ciel par seconde ; 1 rend la main au temps réel, là où on est. */
@@ -254,18 +306,27 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
             val instant = epochMillis
             val light = steadyLight
             val previous = arc
+            // En voyage, l'arc est tout de suite celui de l'arrivée : un seul fondu, même à travers des mois.
+            val shown = if (gap != 0.0) now + goal else instant
+            val orbit = orbit
             withContext(Dispatchers.Default) {
-                val sky = Ephemeris(Instant.ofEpochMilli(instant), seen, assets.atmosphere, light)
-                sky to if (holding || previous.holds(instant, place)) previous else timeArc(instant, place)
+                val sky = Ephemeris(Instant.ofEpochMilli(instant), seen, assets.atmosphere, light, orbit)
+                sky to if (holding || previous.holds(shown, place)) previous else timeArc(shown, place)
             }.let { (sky, night) ->
                 ephemeris = sky
                 // Un arc demandé pour le même soir n'a pas à être redessiné.
                 if (night.start != arc.start || night.night.place != arc.night.place) arc = night
             }
+            val night = arc
+            if (night !== passesOf || orbit !== passesFrom) {
+                passes = withContext(Dispatchers.Default) { orbit?.passes(place, night.start - DAY.toLong())?.takeWhile { it.rise.epochMillis < night.end }?.toList().orEmpty() }
+                passesOf = night
+                passesFrom = orbit
+            }
             // Au plus un calcul par image ; sinon toutes les 5 secondes, le temps que les planètes bougent.
             delay(16)
             withTimeoutOrNull(5000) {
-                snapshotFlow { this@SkyState.shift != shift || shownPlace != seen || this@SkyState.place != place || this@SkyState.holding != holding }.first { it }
+                snapshotFlow { this@SkyState.shift != shift || shownPlace != seen || this@SkyState.place != place || this@SkyState.holding != holding || this@SkyState.orbit !== orbit }.first { it }
             }
         }
     }
@@ -273,9 +334,21 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
     /** Tient [course] à jour tant qu'on l'attend. */
     suspend fun refreshCourse() = snapshotFlow {
         // Le jour du Soleil dépend de l'heure ; la nuit des autres, de l'arc seulement.
-        selection?.let { Triple(it, arc, if (it == Target.Body(SolarBody.SUN)) minute / 30 else 0) }
+        when (val target = selection) {
+            null -> null
+            // Un passage chasse l'autre : à refaire dès que celui du trajet est fini, ou que le temps recule.
+            Target.Iss -> {
+                val held = course?.takeIf { it.target == target && minute * MINUTE in issAsked..maxOf(it.end, issAsked + 30 * MINUTE) }
+                listOf(target, place, orbit, held?.start ?: minute)
+            }
+            else -> listOf(target, arc, if (target == Target.Body(SolarBody.SUN)) minute / 30 else 0)
+        }
     }.collectLatest { key ->
-        if (key != null) course = withContext(Dispatchers.Default) { course(key.first, assets.catalog, key.second, epochMillis) }
+        val target = key?.first() as Target? ?: return@collectLatest
+        val arc = arc
+        course = withContext(Dispatchers.Default) {
+            if (target == Target.Iss) issCourse(orbit, place, epochMillis).also { issAsked = minute * MINUTE } else course(target, assets.catalog, arc, epochMillis)
+        }
     }
 
     /** Avance d'une image. `phone` : voir [Compass.orientation]. */
@@ -310,7 +383,17 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
             if (guiding) locked = bearing.distance < lockAngle(view.field, locked)
         }
         minute = epochMillis.floorDiv(60_000L)
+        pass = passToShow(epochMillis)
         frameNanos = nanos
+    }
+
+    private fun passToShow(time: Long): IssPass? {
+        val passes = passes
+        for (i in passes.indices) {
+            val it = passes[i]
+            if (time < it.set.epochMillis + MINUTE && time > it.rise.epochMillis - if (it.sight == null) MINUTE else 30 * MINUTE) return it
+        }
+        return if (selection == Target.Iss) course?.pass else null
     }
 
     /** Secondes depuis l'image précédente ; bornées, pour ne pas sauter au retour dans l'appli. */
@@ -347,6 +430,7 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
     }
 
     private companion object {
+        const val MINUTE = 60_000L
         const val DAY = 86_400_000.0
         const val WIDE_ENOUGH = 60f
     }

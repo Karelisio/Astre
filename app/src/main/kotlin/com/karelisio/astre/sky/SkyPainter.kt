@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.graphics.withRotation
 import com.karelisio.astre.R
 import com.karelisio.astre.astro.Catalog
+import com.karelisio.astre.astro.LOWEST_PASS
 import com.karelisio.astre.astro.Place
 import com.karelisio.astre.astro.Sky
 import com.karelisio.astre.astro.SolarBody
@@ -50,6 +51,9 @@ class SkyAssets(context: Context) {
 /** L'or de l'icône. */
 internal const val GOLD = 0xFFD98A
 
+/** Blanc chaud : la lumière du Soleil sur les panneaux de l'ISS. */
+internal const val STATION = 0xFFF0CC
+
 private val Cardinals = arrayOf("N", "NE", "E", "SE", "S", "SO", "O", "NO")
 
 // Teintes perçues à l'œil nu ou au télescope, dans l'ordre de SolarBody.
@@ -60,6 +64,7 @@ internal fun vividColor(target: Target, catalog: Catalog): Int = 0xFF000000.toIn
     is Target.Body -> BodyColors[target.index]
     is Target.Star -> vivid(catalog.color[target.index])
     is Target.Figure -> 0xA9BCF5
+    Target.Iss -> STATION
 }
 
 /** Pôle nord de Saturne (équatorial J2000, UAI) : l'axe des anneaux. */
@@ -80,6 +85,8 @@ class SkyPainter(
     private val dp = density.density
     val mesh = SkyMesh(catalog, assets.relief, dp, red)
 
+    private val trail = Trail(dp, red)
+
     /** Constellation à mettre en valeur, ou -1. */
     var focus = -1
 
@@ -89,6 +96,9 @@ class SkyPainter(
             if (value != field) settle = if (animate) 0f else 1f
             field = value
         }
+
+    /** Passage de l'ISS à tracer, ou null. */
+    var pass by trail::pass
 
     /** L'astre choisi est dans le viseur du guidage, qui le nomme déjà : son nom s'efface. */
     var aimed = false
@@ -113,10 +123,14 @@ class SkyPainter(
     private val halfCardinalText = density.text(600, 12.sp).apply { textAlign = Paint.Align.CENTER }
 
     private val bodyNames = Array(SolarBody.entries.size) { SolarBody.entries[it].label }
+    private val toLeft = BooleanArray(catalog.size)
     private val starWidths = FloatArray(catalog.size) // mesurées à la première apparition
     private val bodyWidths = FloatArray(bodyNames.size) { bodyText.measureText(bodyNames[it]) }
     private val constellationWidths = FloatArray(assets.constellationNames.size) { constellationText.measureText(assets.constellationNames[it]) }
-    private val labels = Labels(catalog.size + bodyNames.size + constellationWidths.size + Cardinals.size, 5 * dp, animate)
+    private val hourText = density.text(500, 12.sp)
+    private val stationId = catalog.size + bodyNames.size + constellationWidths.size + Cardinals.size
+    private val stationWidth = bodyText.measureText("ISS")
+    private val labels = Labels(stationId + 3, 5 * dp, animate)
 
     private val polaris = assets.starNames.indexOf("Étoile polaire")
     private val glow = FloatArray(constellationWidths.size)
@@ -128,6 +142,9 @@ class SkyPainter(
     private val bodyY = FloatArray(bodyNames.size)
     private val bodyRadius = FloatArray(bodyNames.size)
     private val bodyAlpha = FloatArray(bodyNames.size)
+    private var stationX = 0f
+    private var stationY = 0f
+    private var stationAlpha = 0f
     private val ticks = FloatArray(4 * 144)
     private var lastNanos = 0L
 
@@ -163,12 +180,24 @@ class SkyPainter(
         for (i in moonIndex + 1 until bodyNames.size) {
             mesh.add(bodyX[i], bodyY[i], bodyRadius[i] * 6, if (red) 0xFF0000 else BodyColors[i], bodyAlpha[i] * .75f)
         }
+        val lit = locateStation(view, sky, epochMillis)
+        if (lit) {
+            val shine = dp * (17 - 2.2f * sky.iss.magnitude) * (1 + .1f * mesh.zoom)
+            mesh.add(stationX, stationY, shine, if (red) 0xFF0000 else STATION, 1f)
+            mesh.add(stationX, stationY, 2.4f * shine, if (red) 0xFF0000 else STATION, .35f)
+        }
         drawBackground(canvas, view, ephemeris)
         drawLines(canvas, seconds, ghost)
+        trail.draw(canvas, view, epochMillis, seconds, ghost, animate)
         canvas.drawVertices(
             Canvas.VertexMode.TRIANGLES, 6 * mesh.triangles, mesh.vertices, 0, mesh.texture, 0, mesh.colors, 0, null, 0, 0, starPaint,
         )
         drawBodies(canvas, view, sky)
+        if (stationAlpha > 0 && !lit) {
+            ringPaint.color = shade(if (red) 0xFF0000 else 0xE9EDFF, .8f * stationAlpha)
+            ringPaint.strokeWidth = 1.4f * dp
+            canvas.drawCircle(stationX, stationY, 4 * dp, ringPaint)
+        }
         drawMark(canvas, view, sky, seconds, nanos)
         shadow = if (ghost < .6f) 0f else 3 * dp
         labels.begin(seconds)
@@ -209,6 +238,17 @@ class SkyPainter(
                 bodyAlpha[i] = 0f
             }
         }
+    }
+
+    /** Place l'ISS sur l'écran. Vrai si on la voit briller ; sinon elle est dans l'ombre, ou dans un ciel trop clair. */
+    private fun locateStation(view: Viewpoint, sky: Sky, epochMillis: Long): Boolean {
+        val (east, north, up) = sky.iss.direction
+        // Sous l'horizon, l'ISS n'est nulle part.
+        stationAlpha = if (up > 0 && view.project(east, north, up)) mesh.clearance(sky.matrix, sky.station[0], sky.station[1], sky.station[2], up) else 0f
+        if (stationAlpha == 0f) return false
+        stationX = view.x
+        stationY = view.y
+        return sky.iss.lit && sky.iss.sunAltitude < 0 && (trail.pass?.isVisible(epochMillis) != false || sky.iss.altitude < LOWEST_PASS)
     }
 
     private fun isCovered(x: Float, y: Float): Boolean {
@@ -328,6 +368,12 @@ class SkyPainter(
                 y = view.y
                 body = markBody(catalog.magnitude[target.index]) * dp
             }
+            Target.Iss -> {
+                if (stationAlpha <= 0f) return
+                x = stationX
+                y = stationY
+                body = 5 * dp
+            }
         }
         val inner = body + (7 + 26 * (1 - settle)) * dp
         val ink = if (red) 0xFF0000 else GOLD
@@ -354,9 +400,10 @@ class SkyPainter(
     fun pick(view: Viewpoint, sky: Sky, x: Float, y: Float): Target? {
         val name = labels.at(x, y)
         if (name in 0 until catalog.size) return Target.Star(name)
+        if (name == stationId || stationAlpha > 0 && hypot(stationX - x, stationY - y) < 24 * dp) return Target.Iss
         val other = name - catalog.size
         if (name >= 0 && other < bodyNames.size) return Target.Body(SolarBody.entries[other])
-        if (name >= 0 && other - bodyNames.size < constellationWidths.size) return Target.Figure(other - bodyNames.size)
+        if (other >= bodyNames.size && other - bodyNames.size < constellationWidths.size) return Target.Figure(other - bodyNames.size)
         val reach = 24 * dp
         val star = mesh.starAt(view, sky, x, y, reach)
         var best: Target? = if (star < 0) null else Target.Star(star)
@@ -435,6 +482,20 @@ class SkyPainter(
             bodyText.ink(if (red) 0xFF0000 else if (ghost < .6f) 0xFFFFFF else BodyColors[i], alpha)
             canvas.drawText(bodyNames[i], bodyX[i] + gap, bodyY[i] + .34f * bodyText.textSize, bodyText)
         }
+        if (stationAlpha > 0) {
+            val gap = (if (chosen == Target.Iss) MARK else 10) * dp
+            val alpha = placeBeside(view, stationId, stationX, stationY, gap, stationWidth, bodyText, if (aimed && chosen == Target.Iss) 0f else 1f)
+            bodyText.ink(if (red) 0xFF0000 else if (ghost < .6f) 0xFFFFFF else STATION, alpha)
+            canvas.drawText("ISS", stationX + gap, stationY + .34f * bodyText.textSize, bodyText)
+        }
+        for (k in 0..1) {
+            if (trail.hourAlpha[k] == 0f) continue
+            val x = trail.hourX[k]
+            val y = trail.hourY[k]
+            val alpha = placeBeside(view, stationId + 1 + k, x, y, 9 * dp, hourText.measureText(trail.hours[k]), hourText, trail.hourAlpha[k])
+            hourText.ink(if (red) 0xE00000 else STATION, .9f * alpha)
+            canvas.drawText(trail.hours[k], x + 9 * dp, y + .34f * hourText.textSize, hourText)
+        }
         val reach = 1.4f + 1.1f * mesh.zoom
         // L'étoile Polaire indique le nord : toujours nommée.
         if (star != polaris) drawStarName(canvas, view, sky, polaris, 9f)
@@ -474,10 +535,37 @@ class SkyPainter(
         val wanted = if (marked) (if (aimed) 0f else 1f) else ((reach - magnitude) / .25f).coerceAtMost(1f) * seen * unnamed * mesh.clearance(sky.matrix, x, y, z, up)
         val gap = if (marked) (MARK + markBody(magnitude)) * dp else (7 + (2.2f - magnitude).coerceAtLeast(0f) * 1.6f + mesh.zoom) * dp
         if (starWidths[i] == 0f) starWidths[i] = starText.measureText(name)
-        val alpha = .82f * placeBeside(view, i, sx, sy, gap, starWidths[i], starText, wanted)
+        val width = starWidths[i]
+        // Le côté sans trait de constellation, choisi quand le nom apparaît et gardé ensuite.
+        if (wanted > 0 && labels.isHidden(i)) {
+            val half = .5f * starText.textSize
+            toLeft[i] = isCrossed(sx + gap, sy - half, sx + gap + width, sy + half) && !isCrossed(sx - gap - width, sy - half, sx - gap, sy + half)
+        }
+        val start = if (toLeft[i]) sx - gap - width else sx + gap
+        val alpha = .82f * placeBeside(view, i, if (toLeft[i]) sx - width else sx, sy, gap, width, starText, wanted)
         if (alpha < .01f) return
         starText.ink(if (red) 0xE00000 else 0xE9EDFF, alpha)
-        canvas.drawText(name, sx + gap, sy + .34f * starText.textSize, starText)
+        canvas.drawText(name, start, sy + .34f * starText.textSize, starText)
+    }
+
+    /** Un trait de constellation visible traverse-t-il ce rectangle ? */
+    private fun isCrossed(left: Float, top: Float, right: Float, bottom: Float): Boolean {
+        for (c in glow.indices) {
+            if (rankStrength(catalog.constellations[c].rank) == 0f && glow[c] < .1f) continue
+            for (i in 4 * mesh.starts[c] until 4 * (mesh.starts[c] + mesh.visible[c]) step 4) {
+                val x = mesh.lines[i]
+                val y = mesh.lines[i + 1]
+                val dx = mesh.lines[i + 2] - x
+                val dy = mesh.lines[i + 3] - y
+                // Part du trait dans la bande verticale, puis dans la bande horizontale.
+                val a = if (dx == 0f) (if (x in left..right) 0f else 2f) else min((left - x) / dx, (right - x) / dx)
+                val b = if (dx == 0f) 1f else max((left - x) / dx, (right - x) / dx)
+                val e = if (dy == 0f) (if (y in top..bottom) 0f else 2f) else min((top - y) / dy, (bottom - y) / dy)
+                val f = if (dy == 0f) 1f else max((top - y) / dy, (bottom - y) / dy)
+                if (max(max(a, e), 0f) <= min(min(b, f), 1f)) return true
+            }
+        }
+        return false
     }
 
     private fun drawConstellationNames(canvas: Canvas, view: Viewpoint, sky: Sky, rank: Int, ghost: Float) {
@@ -519,10 +607,11 @@ class SkyPainter(
         setShadowLayer(shadow, 0f, 0f, shade(0, .9f * alpha))
     }
 
-    private fun shade(rgb: Int, alpha: Float) = (alpha.coerceIn(0f, 1f) * 255).toInt() shl 24 or rgb
-
     private fun Density.text(weight: Int, size: TextUnit) = textPaint(assets.font, weight, size)
 }
+
+/** Une couleur 0xRRGGBB et son opacité. */
+internal fun shade(rgb: Int, alpha: Float) = (alpha.coerceIn(0f, 1f) * 255).toInt() shl 24 or rgb
 
 private const val SPRITE = 128
 

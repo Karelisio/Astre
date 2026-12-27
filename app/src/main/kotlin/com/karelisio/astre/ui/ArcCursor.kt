@@ -31,12 +31,14 @@ import kotlin.math.max
 internal class ArcCursor(density: Density, private val ink: Color, private val gold: Color, private val dark: Color) {
     private val dp = density.density
     private val morph = Morph(
-        RoundedPolygon.star(4, 1f, .3f, CornerRounding(.1f), CornerRounding(.35f)),
+        brandPolygon(),
         RoundedPolygon.star(8, .92f, .7f, CornerRounding(.12f), CornerRounding(.12f)),
     )
     private val path = AndroidPath()
     private val shape = path.asComposePath()
     private var sunny = -1f
+    private val ring = Stroke(1.8f * dp)
+    private val rim = Stroke(.3f)
     private val halo = Brush.radialGradient(listOf(gold.copy(alpha = .55f), gold.copy(alpha = .16f), Color.Transparent), Offset.Zero, 26 * dp)
 
     // Quand une nuit remplace l'autre, l'astre glisse vers sa nouvelle place au lieu de sauter.
@@ -67,7 +69,7 @@ internal class ArcCursor(density: Density, private val ink: Color, private val g
             val foot = if (state.arc.moon.let { it != null && abs(state.arc.fraction(it.epochMillis) - present) < .05f }) 11 * dp else 0f
             drawLine(ink, curve.point(present, foot), curve.point(present, 15 * dp), 1.6f * dp)
             drawCircle(dark, 6 * dp, curve.point(present, 17 * dp))
-            drawCircle(ink, 4.2f * dp, curve.point(present, 17 * dp), style = Stroke(1.8f * dp))
+            drawCircle(ink, 4.2f * dp, curve.point(present, 17 * dp), style = ring)
         }
         val at = curve.point(fraction)
         val size = dp * (13 - 3 * day + 4 * held)
@@ -79,7 +81,7 @@ internal class ArcCursor(density: Density, private val ink: Color, private val g
             translate(at.x, at.y)
             scale(size, size, Offset.Zero)
         }) {
-            drawPath(shape, dark, style = Stroke(.3f))
+            drawPath(shape, dark, style = rim)
             drawPath(shape, gold)
         }
     }

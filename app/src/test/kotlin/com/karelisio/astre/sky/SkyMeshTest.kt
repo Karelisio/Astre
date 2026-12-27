@@ -1,6 +1,7 @@
 package com.karelisio.astre.sky
 
 import com.karelisio.astre.astro.Grenoble
+import com.karelisio.astre.astro.Orbit2024
 import com.karelisio.astre.astro.Place
 import com.karelisio.astre.astro.Sky
 import com.karelisio.astre.astro.TestCatalog
@@ -97,5 +98,13 @@ class SkyMeshTest {
             println("TEMPS image, champ de %.0f° : %.0f µs, %d halos, %d octets".format(field, micros, mesh.triangles, allocated))
             assertEquals(0, allocated)
         }
+        // L'ISS se recalcule à chaque image.
+        val start = Instant.parse("2024-05-14T19:55:00Z").toEpochMilli()
+        val pass = Sky(Instant.ofEpochMilli(start), Grenoble, Orbit2024)
+        repeat(20_000) { pass.orient(start + 8L * it, Grenoble) }
+        val bytes = threads.getThreadAllocatedBytes(id)
+        repeat(1000) { pass.orient(start + 8L * it, Grenoble) }
+        assertTrue(pass.iss.known)
+        assertEquals(0, (threads.getThreadAllocatedBytes(id) - bytes) / 1000)
     }
 }

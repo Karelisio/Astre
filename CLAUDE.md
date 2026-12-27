@@ -1,6 +1,6 @@
 # Astre
 
-Carte du ciel en temps réel pour Android : hors ligne, sans compte. Package `com.karelisio.astre`, Kotlin et Jetpack Compose, minSdk 33, un seul module `app`.
+Carte du ciel en temps réel pour Android : utilisable hors ligne, sans compte. Package `com.karelisio.astre`, Kotlin et Jetpack Compose, minSdk 33, un seul module `app`.
 
 Utiliser le skill ponytail, niveau full
 
@@ -11,13 +11,13 @@ Utiliser le skill ponytail, niveau full
 
 ## Architecture
 
-Paquets sous `com.karelisio.astre` (existent : `astro/`, `data/`, `sky/`, `ui/`) :
+Paquets sous `com.karelisio.astre` (restent à créer : `widget/`, `update/`) :
 
-- `astro/` : calculs astronomiques, Kotlin pur sans Android. `Target` : un astre ou une constellation ; `Course` : son trajet de la nuit. Directions en équatorial J2000, `Sky.matrix` les amène en x est, y nord, z haut
+- `astro/` : calculs astronomiques, Kotlin pur sans Android. `Target` : un astre ou une constellation ; `Course` : son trajet de la nuit ; `Iss.kt` : passages (`Sgp4`) ; `tonight()` : tout ce que vaut la nuit, pour l'écran et le widget. Directions en équatorial J2000, `Sky.matrix` les amène en x est, y nord, z haut
 - `sky/` : rendu du ciel et capteurs. `SkyState` porte l'heure (doigt, voyage animé, lecture), le lieu et la vue ; `Pilot` oriente `Viewpoint` (téléphone ou doigts) ; `SkyPainter` dessine le fond AGSL (`SkyShader`), puis `SkyMesh` et les noms ; `PortraitPainter` peint un astre, `Bearing` calcule la flèche du guidage
-- `ui/` : écrans, `TimeArcPanel` (arc du temps), `TargetSheet` (fiche), `SearchSheet`, `Guide` ; `ui/theme/` : couleurs, police, nuit rouge
-- `data/` : réglages (`SettingsStore`), villes hors ligne, position, recherche tolérante aux fautes (`Fuzzy.kt`)
-- `alerts/` : alertes ; `widget/` : widget d'écran d'accueil ; `update/` : mise à jour in-app
+- `ui/` : écrans, `TimeArcPanel` (arc du temps), `TargetSheet` (fiche), `SearchSheet`, `Guide`, `TonightScreen` et sa `Frieze` ; `ui/theme/` : couleurs, police, nuit rouge
+- `data/` : réglages (`SettingsStore`), villes hors ligne, position, recherche tolérante aux fautes (`Fuzzy.kt`), réseau (`Online` : orbite et nuages ; `Source` : cache et délai entre deux demandes, à ne pas raccourcir)
+- `alerts/` : alertes de passage (`Alerts.plan` pose l'alarme, `ring` décide) ; `widget/` : widget d'écran d'accueil ; `update/` : mise à jour in-app
 - `tools/build_assets.py` : génère les données de `assets/`, à ne jamais éditer à la main ; décrit leur format
 - `io.github.cosinekitty.astronomy` : Astronomy Engine copié tel quel, à ne pas modifier
 
@@ -31,7 +31,7 @@ Paquets sous `com.karelisio.astre` (existent : `astro/`, `data/`, `sky/`, `ui/`)
 - Nuit rouge : uniquement du rouge sur noir. Hors Material, lire `LocalRedNight`. Fenêtre à part (panneau, dialogue) : y appeler `RedNightBars`. Sur le ciel : `OverSkyTheme`.
 - Chaque écran a ses captures Roborazzi (`captureVariants` dans `Capture.kt`) : obligatoires, à ne jamais retirer. Regarder les images après chaque changement visuel ; elles ne sont pas commitées.
 - La CI tourne sur JDK 17 : garder Robolectric sur le SDK 35 (36 et plus demandent le JDK 21).
-- `app/src/test/resources/` : valeurs publiées (JPL, SOFA). Ne jamais les ajuster au code : un écart s'explique.
+- `app/src/test/resources/` : valeurs publiées (JPL, SOFA, Skyfield, Vallado). Ne jamais les ajuster au code : un écart s'explique.
 - Lint bloquant : pas de baseline ni de désactivation globale.
 - Aucun `signingConfig` dans Gradle : la CI injecte la signature.
 - `.github/workflows/build.yml` n'est jamais renommé : son `run_number` est le `versionCode`.

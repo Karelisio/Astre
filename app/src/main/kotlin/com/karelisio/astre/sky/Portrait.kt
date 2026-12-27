@@ -28,6 +28,7 @@ class PortraitPainter(private val assets: SkyAssets, private val red: Boolean) {
     private val rock by lazy { RuntimeShader(ROCK_SHADER) }
     private val cloud by lazy { RuntimeShader(CLOUD_SHADER).apply { setInputBuffer("rings", strip(512, RingStops, 1.2f, 2.3f)) } }
     private val star by lazy { RuntimeShader(STAR_SHADER) }
+    private val station by lazy { StationPortrait(red) }
     private val toGlobe = FloatArray(9)
     private val light = FloatArray(3)
     private val tint = FloatArray(3)
@@ -38,6 +39,7 @@ class PortraitPainter(private val assets: SkyAssets, private val red: Boolean) {
         val y = top + size / 2
         val shader = when (target) {
             is Target.Figure -> return drawFigure(canvas, target.index, sky, x, y, size, seconds)
+            Target.Iss -> return station.draw(canvas, x, y, size, seconds)
             is Target.Star -> sun(target.index)
             is Target.Body -> if (target.body == SolarBody.SUN) sun(-1) else globe(target.body, sky, size)
         }
@@ -83,14 +85,19 @@ class PortraitPainter(private val assets: SkyAssets, private val red: Boolean) {
 
     private fun rock(map: String, size: Float, bumps: Float, gain: Float) = rock.apply {
         // Une carte trop fine pour un petit portrait scintillerait.
-        val ground = if (size < 260) small.getValue(map) else assets.grounds.getValue(map)
-        setInputBuffer("ground", BitmapShader(ground, Shader.TileMode.REPEAT, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_LINEAR })
-        setFloatUniform("groundSize", ground.width.toFloat(), ground.height.toFloat())
+        val (ground, width, height) = (if (size < 260) small else large).getValue(map)
+        setInputBuffer("ground", ground)
+        setFloatUniform("groundSize", width, height)
         setFloatUniform("bumps", bumps)
         setFloatUniform("gain", gain)
     }
 
-    private val small by lazy { assets.grounds.mapValues { Bitmap.createScaledBitmap(it.value, 256, 128, true) } }
+    private val large by lazy { assets.grounds.mapValues { ground(it.value) } }
+    private val small by lazy { assets.grounds.mapValues { ground(Bitmap.createScaledBitmap(it.value, 256, 128, true)) } }
+
+    private fun ground(map: Bitmap) = Triple(
+        BitmapShader(map, Shader.TileMode.REPEAT, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_LINEAR }, map.width.toFloat(), map.height.toFloat(),
+    )
 
     /** Le Soleil (-1) ou l'étoile `index`. */
     private fun sun(index: Int): RuntimeShader {
@@ -227,8 +234,8 @@ class PortraitPainter(private val assets: SkyAssets, private val red: Boolean) {
 
         /** Rayon du disque d'un astre, en part du côté du carré : les lueurs et les anneaux prennent le reste. */
         fun discShare(target: Target) = when {
-            target is Target.Star || target.index == SolarBody.SUN.ordinal -> .29f
-            target.index == SolarBody.SATURN.ordinal -> .216f
+            target is Target.Star || target == Target.Body(SolarBody.SUN) -> .29f
+            target == Target.Body(SolarBody.SATURN) -> .216f
             else -> .47f
         }
     }

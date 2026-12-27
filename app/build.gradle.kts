@@ -16,6 +16,7 @@ android {
         minSdk = 33
         targetSdk = 37
         versionName = providers.fileContents(rootProject.layout.projectDirectory.file("VERSION")).asText.get().trim()
+        require(Regex("""\d+\.\d+\.\d+""").matches(versionName!!)) { "VERSION doit être de la forme X.Y.Z" }
         versionCode = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toInt() ?: 1
     }
 
@@ -34,6 +35,7 @@ android {
     testOptions.unitTests {
         isIncludeAndroidResources = true
         all {
+            it.maxParallelForks = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 3)
             it.systemProperty(
                 "robolectric.dependency.repo.url",
                 providers.gradleProperty("robolectric.repo")
@@ -54,9 +56,11 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.activity.compose)
     implementation(libs.datastore.preferences)
+    implementation(libs.work)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    testImplementation(libs.work.testing)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
 }

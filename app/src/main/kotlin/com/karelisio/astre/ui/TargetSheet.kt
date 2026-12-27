@@ -46,6 +46,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -86,6 +87,7 @@ import com.karelisio.astre.astro.magnitudeText
 import com.karelisio.astre.astro.moonPhase
 import com.karelisio.astre.astro.name
 import com.karelisio.astre.astro.nextMoonPhase
+import com.karelisio.astre.astro.path
 import com.karelisio.astre.astro.rounded
 import com.karelisio.astre.astro.solarDistance
 import com.karelisio.astre.astro.starDistance
@@ -105,7 +107,9 @@ import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /** Fond du haut de la fiche : la nuit, même en thème clair. Un portrait n'existe que sur du noir. */
 @Composable
@@ -123,7 +127,7 @@ internal fun TargetSheet(state: SkyState, target: Target, painter: PortraitPaint
             OverSkyTheme {
                 Column(Modifier.background(nightColor())) {
                     Hero(state, target, course, painter, onGuide)
-                    if (course != null) Night(state, course)
+                    if (course != null && (target != Target.Iss || course.pass != null)) Night(state, course)
                 }
             }
             Facts(state, target, course, painter, onTarget)
@@ -133,7 +137,7 @@ internal fun TargetSheet(state: SkyState, target: Target, painter: PortraitPaint
 
 /** Entrée en cascade : chaque bloc monte et apparaît un peu après celui du dessus. */
 @Composable
-private fun Modifier.cascade(rank: Int, animate: Boolean): Modifier {
+internal fun Modifier.cascade(rank: Int, animate: Boolean): Modifier {
     val shown = remember { Animatable(if (animate) 0f else 1f) }
     val spec = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
     LaunchedEffect(Unit) {
@@ -184,7 +188,7 @@ private fun Hero(state: SkyState, target: Target, course: Course?, painter: Port
                     Spacer(Modifier.width(10.dp))
                     Text(stringResource(R.string.guide_me), style = type.titleMedium)
                 }
-                if (state.shift != 0L) {
+                if (state.shifted) {
                     FilledTonalButton(
                         {
                             view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
@@ -203,7 +207,8 @@ private fun Hero(state: SkyState, target: Target, course: Course?, painter: Port
         Row(Modifier.padding(start = 24.dp, end = 24.dp, top = 56.dp, bottom = 14.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
             Column(if (wide) Modifier else Modifier.weight(1f)) {
                 Column(Modifier.cascade(0, state.animate).widthIn(max = 300.dp).heightIn(min = 158.dp)) {
-                    Text(target.subtitle(state), Modifier.widthIn(max = TEXT), style = type.titleSmall.copy(lineBreak = LineBreak.Heading), color = colors.tertiary)
+                    val subtitle by remember { derivedStateOf { target.subtitle(state) } }
+                    Text(subtitle, Modifier.widthIn(max = TEXT), style = type.titleSmall.copy(lineBreak = LineBreak.Heading), color = colors.tertiary)
                     Text(
                         target.name(catalog), Modifier.semantics { heading() }, color = colors.onSurface,
                         style = (if (target.name(catalog).length > 12) type.displaySmallEmphasized else type.displayMediumEmphasized).copy(lineBreak = LineBreak.Heading),
@@ -242,6 +247,7 @@ private fun Target.portraitFrame(): Pair<Dp, Dp> = when {
     this is Target.Figure -> 236.dp to (-6).dp
     this is Target.Star || isSun() -> 420.dp to 166.dp
     this == Target.Body(SolarBody.SATURN) -> 430.dp to 130.dp
+    this == Target.Iss -> 320.dp to 130.dp
     else -> 268.dp to 62.dp
 }
 
@@ -250,7 +256,7 @@ private fun Target.subtitle(state: SkyState): String {
     val home = when (this) {
         is Target.Body -> catalog.constellations.first { it.symbol == state.ephemeris.sky.constellation[index] }.name
         is Target.Star -> catalog.constellations[catalog.constellation[index].toInt()].name
-        is Target.Figure -> null
+        is Target.Figure, Target.Iss -> null
     }
     val designation = if (this is Target.Star && catalog.properName(index) != null) catalog.designation(index) else home
     // Des espaces insécables gardent la désignation d'un seul tenant.
@@ -262,6 +268,8 @@ private fun Target.subtitle(state: SkyState): String {
 private fun explanation(target: Target, course: Course, standing: Standing, state: SkyState): String? {
     val star = target !is Target.Body
     return when {
+        target == Target.Iss -> course.pass?.sight?.let { stringResource(R.string.iss_path, durationText(it.duration), it.path()) }
+            ?: stringResource(if (standing != Standing.NEVER) R.string.iss_none else if (state.orbit?.covers(state.now) == true) R.string.iss_far else R.string.iss_unknown)
         target.isSun() -> stringResource(R.string.sun_warning)
         standing == Standing.NEVER -> latitudeToSee(declination(target, state.assets.catalog), state.place.latitude)?.let {
             stringResource(R.string.never_up_text, abs(it), stringResource(if (it < 0) R.string.south else R.string.north))
@@ -270,6 +278,12 @@ private fun explanation(target: Target, course: Course, standing: Standing, stat
         course.passage.kind == PassageKind.ALWAYS_UP && star -> stringResource(R.string.always_up)
         else -> null
     }
+}
+
+/** « 5 min 20 s », à dix secondes près. */
+internal fun durationText(millis: Long): String {
+    val seconds = (millis / 10_000f).roundToInt() * 10
+    return listOfNotNull("${seconds / 60} min".takeIf { seconds >= 60 }, "${seconds % 60} s".takeIf { seconds % 60 > 0 }).joinToString(" ").replace(' ', '\u00A0')
 }
 
 private fun declination(target: Target, catalog: Catalog) =
@@ -286,8 +300,15 @@ private fun Night(state: SkyState, course: Course) {
     )
     val passage = course.passage
     if (passage.kind == PassageKind.NEVER_UP) return
+    val sight = course.pass?.sight
     val merged = course.best?.let { abs(it.instant.toEpochMilli() - passage.culmination.toEpochMilli()) < 180_000 } == true
     FlowRow(Modifier.cascade(3, state.animate).fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 20.dp), Arrangement.SpaceBetween) {
+        if (sight != null) {
+            Moment(state, R.string.moment_start, Instant.ofEpochMilli(sight.start.epochMillis))
+            Moment(state, R.string.moment_top, Instant.ofEpochMilli(sight.top.epochMillis), best = true)
+            Moment(state, R.string.moment_end, Instant.ofEpochMilli(sight.end.epochMillis))
+            return@FlowRow
+        }
         passage.rise?.let { Moment(state, R.string.moment_rise, it) }
         if (!merged) course.best?.let { Moment(state, R.string.moment_best, it.instant, best = true) }
         Moment(state, R.string.moment_top, passage.culmination, best = merged)
@@ -321,6 +342,9 @@ private fun Facts(state: SkyState, target: Target, course: Course?, painter: Por
     Column(Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 28.dp).navigationBarsPadding(), Arrangement.spacedBy(30.dp)) {
         if (target is Target.Figure) {
             FigureFacts(state, target, course, painter, onTarget)
+        } else if (target == Target.Iss) {
+            Statement(4, state, stringResource(R.string.iss_height), stringResource(R.string.iss_speed))
+            course?.pass?.sight?.let { Brightness(state, (10 * it.magnitude).roundToInt() / 10f, R.string.iss_magnitude) }
         } else {
             if (target == Target.Body(SolarBody.MOON)) MoonFacts(state)
             // Dérivés : la page ne se recompose que si un texte change, pas à chaque calcul du ciel.
@@ -356,8 +380,12 @@ private fun MoonFacts(state: SkyState) {
     val shown by remember {
         derivedStateOf { state.ephemeris.sky.run { moonPhase(moonElongation).label to (100 * illumination[SolarBody.MOON.ordinal]).roundToInt() } }
     }
-    val hour = state.minute / 60
-    val (phase, instant) = remember(hour) { nextMoonPhase(Instant.ofEpochMilli(hour * 3_600_000)) }
+    // Cherchée hors du fil principal, au plus une fois par quart de jour affiché : un voyage en traverse des centaines.
+    val quarter by remember { derivedStateOf { state.minute / 360 } }
+    val next by produceState(remember { nextMoonPhase(Instant.ofEpochMilli(state.minute * 60_000)) }, quarter) {
+        value = withContext(Dispatchers.Default) { nextMoonPhase(Instant.ofEpochMilli(state.minute * 60_000)) }
+    }
+    val (phase, instant) = next
     val day = local(instant.toEpochMilli()).format(PhaseDay)
     Statement(4, state, shown.first, stringResource(R.string.moon_lit, shown.second, phase.label.lowercase(), day))
 }
@@ -372,7 +400,7 @@ private val Landmarks = listOf(-12.7f to "Lune", -4.5f to "Vénus", -1.4f to "Si
 /** La magnitude, sur une échelle d'astres connus : les nombres ne parlent qu'aux astronomes. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Brightness(state: SkyState, magnitude: Float) {
+private fun Brightness(state: SkyState, magnitude: Float, @StringRes label: Int = R.string.magnitude) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     var goal by remember { mutableFloatStateOf(if (state.animate) 9f else magnitude) }
@@ -383,7 +411,7 @@ private fun Brightness(state: SkyState, magnitude: Float) {
     Column(Modifier.cascade(5, state.animate).padding(horizontal = 24.dp)) {
         Text(visibility(magnitude), style = type.headlineMedium, color = colors.onSurface)
         Row(Modifier.padding(top = 4.dp)) {
-            Text(stringResource(R.string.magnitude), style = type.bodyLarge, color = colors.onSurfaceVariant)
+            Text(stringResource(label), style = type.bodyLarge, color = colors.onSurfaceVariant)
             Text(" " + magnitudeText(shown), style = type.bodyLargeEmphasized, color = colors.onSurface)
         }
         val description = Landmarks.minBy { abs(it.first - magnitude) }.second

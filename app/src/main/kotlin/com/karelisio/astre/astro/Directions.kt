@@ -9,24 +9,42 @@ import kotlin.math.roundToInt
 
 private val Cardinals = listOf("nord", "nord-est", "est", "sud-est", "sud", "sud-ouest", "ouest", "nord-ouest")
 
-/** Où regarder, en clair : « plein sud, à mi-hauteur ». Angles en degrés, hauteur sans réfraction. */
-fun describeDirection(azimuth: Float, altitude: Float): String {
-    if (altitude < HORIZON) return "sous l'horizon"
-    if (altitude >= 75) return "presque au zénith"
+/** « sud-ouest ». */
+fun cardinal(azimuth: Float) = Cardinals[(azimuth / 45).roundToInt().mod(8)]
+
+/** « plein sud », « à l'est », « au nord-ouest » : l'azimut, en degrés, en clair. */
+fun heading(azimuth: Float): String {
     val sector = (azimuth / 45).roundToInt()
-    val name = Cardinals[sector.mod(8)]
-    val heading = when {
+    val name = cardinal(azimuth)
+    return when {
         sector % 2 == 0 && abs(azimuth - sector * 45) <= 5 -> "plein $name"
         name.startsWith("est") || name.startsWith("ouest") -> "à l'$name"
         else -> "au $name"
     }
+}
+
+/** Le chemin d'un passage : « apparaît à l'ouest, culmine au sud à 62°, s'éteint à l'est dans l'ombre de la Terre ». */
+fun PassSight.path(): String {
+    val rises = "apparaît ${heading(start.azimuth)}"
+    val ends = if (fades) "s'éteint ${heading(end.azimuth)} dans l'ombre de la Terre" else "disparaît ${heading(end.azimuth)}"
+    // Sortie de l'ombre déjà au plus haut, elle ne fait que descendre.
+    if (top.epochMillis == start.epochMillis) return "$rises à ${top.altitude.roundToInt()}°, puis $ends"
+    if (top.epochMillis == end.epochMillis) return "$rises, monte jusqu'à ${top.altitude.roundToInt()}° et $ends"
+    val highest = if (top.altitude >= 80) "passe au-dessus de ta tête" else "culmine ${heading(top.azimuth)} à ${top.altitude.roundToInt()}°"
+    return "$rises, $highest, $ends"
+}
+
+/** Où regarder, en clair : « plein sud, à mi-hauteur ». Angles en degrés, hauteur sans réfraction. */
+fun describeDirection(azimuth: Float, altitude: Float): String {
+    if (altitude < HORIZON) return "sous l'horizon"
+    if (altitude >= 75) return "presque au zénith"
     val height = when {
         altitude < 10 -> "au ras de l'horizon"
         altitude < 30 -> "assez bas"
         altitude < 55 -> "à mi-hauteur"
         else -> "haut dans le ciel"
     }
-    return "$heading, $height"
+    return "${heading(azimuth)}, $height"
 }
 
 /** Symbole de la constellation qui contient une direction équatoriale J2000, selon les limites officielles. */

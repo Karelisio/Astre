@@ -10,11 +10,14 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
@@ -110,6 +113,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.karelisio.astre.R
 import com.karelisio.astre.astro.Target
+import com.karelisio.astre.data.Settings
 import com.karelisio.astre.data.Spot
 import com.karelisio.astre.sky.Compass
 import com.karelisio.astre.sky.PortraitPainter
@@ -128,11 +132,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Le ciel en temps réel : suit le téléphone grâce à la boussole, et les doigts. `spot` : lieu choisi, null s'il n'y en a pas
- * encore ; `onSpot` et `onRedNight` enregistrent un choix.
+ * Le ciel en temps réel : suit le téléphone grâce à la boussole, et les doigts. `onSpot`, `onRedNight`, `onAlerts` et `onCloudLimit`
+ * enregistrent un choix dans les réglages.
  */
 @Composable
-fun SkyScreen(state: SkyState, compass: Compass, spot: Spot?, onSpot: (Spot) -> Unit, onRedNight: (Boolean) -> Unit) {
+fun SkyScreen(
+    state: SkyState, compass: Compass, settings: Settings, onSpot: (Spot) -> Unit, onRedNight: (Boolean) -> Unit, onAlerts: (Boolean) -> Unit, onCloudLimit: (Int) -> Unit,
+) {
+    val spot = settings.spot
     val view = LocalView.current
     // Avant la première image, sinon le bouton de suivi apparaîtrait un instant.
     val canFollow = remember(state, compass) { compass.available.also { if (it) state.pilot.follow() } }
@@ -161,16 +168,38 @@ fun SkyScreen(state: SkyState, compass: Compass, spot: Spot?, onSpot: (Spot) -> 
     var choosingPlace by rememberSaveable { mutableStateOf(false) }
     var choosingDate by rememberSaveable { mutableStateOf(false) }
     var searching by rememberSaveable { mutableStateOf(false) }
+    var tonight by rememberSaveable { mutableStateOf(false) }
+    val page = remember { MutableTransitionState(tonight) }.apply { targetState = tonight }
     SkyContent(
         state, canFollow = canFollow, needsCalibration = compass.needsCalibration, placeName = spot?.name,
         onPlace = { choosingPlace = true }, onDate = { choosingDate = true }, onRedNight = onRedNight, onSearch = { searching = true },
+        onTonight = { tonight = true }, hidden = { page.isIdle && page.currentState },
     )
     if (choosingPlace) PlaceSheet(spot, onSpot, onDismiss = { choosingPlace = false })
     if (searching) SearchSheet(state, onTarget = state::select, onDismiss = { searching = false })
     if (choosingDate) DateDialog(state, onDismiss = { choosingDate = false })
+    val motion = MaterialTheme.motionScheme
+    AnimatedVisibility(
+        page, enter = slideInVertically(motion.defaultSpatialSpec()) { it / 5 } + fadeIn(motion.defaultEffectsSpec()),
+        exit = slideOutVertically(motion.defaultSpatialSpec()) { it / 5 } + fadeOut(motion.fastEffectsSpec()),
+    ) {
+        val back = predictiveBack(tonight) { tonight = false }
+        TonightScreen(
+            state, AlertChoice(settings.alerts, settings.cloudLimit, onAlerts, onCloudLimit),
+            onVisit = { target, epochMillis ->
+                tonight = false
+                state.visit(target, epochMillis)
+            },
+            onClose = { tonight = false },
+            Modifier.fillMaxSize().graphicsLayer {
+                translationY = back.value * 90.dp.toPx()
+                alpha = 1 - .4f * back.value
+            },
+        )
+    }
 }
 
-/** Le ciel, son habillage et la fiche de l'astre choisi. `placeName` : null tant qu'aucun lieu n'est choisi. */
+/** Le ciel, son habillage et la fiche de l'astre choisi. `placeName` : null tant qu'aucun lieu n'est choisi. `hidden` : un écran le couvre, inutile de dessiner. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SkyContent(
@@ -182,6 +211,8 @@ internal fun SkyContent(
     onDate: () -> Unit,
     onRedNight: (Boolean) -> Unit,
     onSearch: () -> Unit,
+    onTonight: () -> Unit = {},
+    hidden: () -> Boolean = { false },
 ) {
     val density = LocalDensity.current
     val redNight = LocalRedNight.current
@@ -208,10 +239,12 @@ internal fun SkyContent(
             },
         ) {
             Canvas(Modifier.fillMaxSize().semantics { contentDescription = description }) {
+                if (hidden()) return@Canvas
                 state.view.resize(size.width, size.height)
                 painter.focus = state.aim.constellation
                 painter.selected = state.selection
                 painter.aimed = state.locked
+                painter.pass = state.pass
                 drawIntoCanvas { painter.draw(it.nativeCanvas, state.view, state.ephemeris, state.shownPlace, state.epochMillis, state.frameNanos) }
             }
             val target = state.selection
@@ -230,7 +263,7 @@ internal fun SkyContent(
             }
             OverSkyTheme {
                 Column(Modifier.safeDrawingPadding().padding(horizontal = 24.dp, vertical = 16.dp).covers(covered, 0)) {
-                    Header(state, constellation, showTime = (!arcOpen || target != null) && state.shift != 0L)
+                    Header(state, constellation, showTime = (!arcOpen || target != null) && state.shifted)
                     PlaceButton(placeName, onPlace)
                 }
                 val calibrating = needsCalibration && state.pilot.following
@@ -243,7 +276,7 @@ internal fun SkyContent(
                     ) {
                         Column(Modifier.covers(covered, 1), Arrangement.spacedBy(12.dp)) {
                             Appearing(calibrating) { Box(Modifier.widthIn(max = 380.dp)) { CalibrationCard(state.animate) } }
-                            if (state.guiding) guide() else Appearing(target == null) { SkyToolbar(state, canFollow, arcOpen, { arcOpen = it }, onRedNight, onSearch) }
+                            if (state.guiding) guide() else Appearing(target == null) { SkyToolbar(state, canFollow, arcOpen, { arcOpen = it }, onRedNight, onSearch, onTonight) }
                         }
                         if (target == null) TimeArea(state, arcOpen, onDate, Modifier.width(400.dp).covers(covered, 2))
                     }
@@ -257,7 +290,7 @@ internal fun SkyContent(
                         else {
                             TimeArea(state, arcOpen, onDate, Modifier.widthIn(max = 440.dp))
                             Spacer(Modifier.height(12.dp))
-                            SkyToolbar(state, canFollow, arcOpen, { arcOpen = it }, onRedNight, onSearch)
+                            SkyToolbar(state, canFollow, arcOpen, { arcOpen = it }, onRedNight, onSearch, onTonight)
                         }
                     }
                 }
@@ -408,7 +441,7 @@ private fun TimeArea(state: SkyState, open: Boolean, onDate: () -> Unit, modifie
     val motion = MaterialTheme.motionScheme
     val view = LocalView.current
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Appearing(state.shift != 0L) {
+        Appearing(state.shifted) {
             FilledTonalButton(
                 onClick = {
                     view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
@@ -430,10 +463,10 @@ private fun TimeArea(state: SkyState, open: Boolean, onDate: () -> Unit, modifie
     }
 }
 
-/** Les commandes. « Ce soir » et réglages viendront s'ajouter à la barre. */
+/** Les commandes. Les réglages viendront s'ajouter à la barre. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SkyToolbar(state: SkyState, canFollow: Boolean, arcOpen: Boolean, onArc: (Boolean) -> Unit, onRedNight: (Boolean) -> Unit, onSearch: () -> Unit) {
+private fun SkyToolbar(state: SkyState, canFollow: Boolean, arcOpen: Boolean, onArc: (Boolean) -> Unit, onRedNight: (Boolean) -> Unit, onSearch: () -> Unit, onTonight: () -> Unit) {
     val view = LocalView.current
     val redNight = LocalRedNight.current
     fun toggled(on: Boolean) = view.performHapticFeedback(
@@ -451,6 +484,10 @@ private fun SkyToolbar(state: SkyState, canFollow: Boolean, arcOpen: Boolean, on
         ) {
             IconButton(onSearch, IconButtonDefaults.shapes(), Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search), tint = MaterialTheme.colorScheme.onSurface)
+            }
+            Spacer(Modifier.width(4.dp))
+            IconButton(onTonight, IconButtonDefaults.shapes(), Modifier.size(48.dp)) {
+                Icon(painterResource(R.drawable.ic_tonight), stringResource(R.string.tonight), tint = MaterialTheme.colorScheme.onSurface)
             }
             Spacer(Modifier.width(4.dp))
             ToolbarToggle(arcOpen, R.drawable.ic_arc, R.string.time_arc) {
@@ -520,7 +557,9 @@ private fun DateDialog(state: SkyState, onDismiss: () -> Unit) {
         confirmButton = {
             TextButton(
                 onClick = {
-                    picker.selectedDateMillis?.let { state.travelTo(shown.with(LocalDate.ofEpochDay(it / 86_400_000)).toInstant().toEpochMilli()) }
+                    val day = picker.selectedDateMillis?.let { LocalDate.ofEpochDay(it / 86_400_000) }
+                    // Le même jour, le ciel ne bouge pas : l'heure a pu avancer depuis l'ouverture.
+                    if (day != null && day != shown.toLocalDate()) state.travelTo(shown.with(day).toInstant().toEpochMilli())
                     onDismiss()
                 },
                 enabled = picker.selectedDateMillis != null,

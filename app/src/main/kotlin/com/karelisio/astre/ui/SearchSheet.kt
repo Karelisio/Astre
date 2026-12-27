@@ -71,6 +71,7 @@ import com.karelisio.astre.astro.Sky
 import com.karelisio.astre.astro.Target
 import com.karelisio.astre.astro.course
 import com.karelisio.astre.astro.highlights
+import com.karelisio.astre.astro.issCourse
 import com.karelisio.astre.astro.kind
 import com.karelisio.astre.astro.name
 import com.karelisio.astre.data.SkySearch
@@ -80,6 +81,9 @@ import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** Des résultats et la recherche à laquelle ils répondent : pendant la frappe, ils ont un temps de retard. */
+internal class Answer<T>(val query: String, val list: List<T>)
 
 /** Un résultat et où il en est : « Se lève à 23:12 ». */
 internal class Found(val target: Target, val here: Here)
@@ -97,14 +101,15 @@ internal fun SearchSheet(state: SkyState, onTarget: (Target) -> Unit, onDismiss:
     val search by produceState<SkySearch?>(null) { value = withContext(Dispatchers.Default) { SkySearch(state.assets.catalog) } }
     // Le ciel du moment où l'on ouvre la recherche.
     val suggestions by produceState<Suggestions?>(null) { value = withContext(Dispatchers.Default) { suggest(state) } }
-    val found by produceState<List<Found>?>(null, query, search) {
-        value = search?.let { withContext(Dispatchers.Default) { find(state, it, query) } }
+    val found by produceState<Answer<Found>?>(null, query, search) {
+        val asked = query
+        value = search?.let { withContext(Dispatchers.Default) { Answer(asked, find(state, it, asked)) } }
     }
     ModalBottomSheet(onDismiss, sheetState = sheet) {
         RedNightBars()
         val view = LocalView.current
         SearchPanel(
-            state, query, { query = it }, found.takeIf { query.isNotBlank() }, suggestions, rememberPortraitPainter(state),
+            state, query, { query = it }, found?.takeIf { it.query.isNotBlank() }, suggestions, rememberPortraitPainter(state),
             onTarget = {
                 view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                 onTarget(it)
@@ -126,18 +131,20 @@ internal fun suggest(state: SkyState): Suggestions {
 internal fun find(state: SkyState, search: SkySearch, query: String): List<Found> {
     val catalog = state.assets.catalog
     val now = state.epochMillis
-    val sky = Sky(Instant.ofEpochMilli(now), state.place)
+    val sky = Sky(Instant.ofEpochMilli(now), state.place, state.orbit)
     val arc = state.arc
-    return search.search(query).take(20).map { Found(it, here(course(it, catalog, arc, now), catalog, sky, now)) }
+    return search.search(query).take(20).map {
+        Found(it, here(if (it == Target.Iss) issCourse(state.orbit, state.place, now) else course(it, catalog, arc, now), catalog, sky, now))
+    }
 }
 
-/** `found` : null tant que rien n'est tapé, ou pas encore cherché. */
+/** `found` : null tant que rien n'est cherché. La réponse d'avant reste affichée pendant qu'on tape, mais ne se valide pas au clavier. */
 @Composable
 internal fun SearchPanel(
     state: SkyState,
     query: String,
     onQuery: (String) -> Unit,
-    found: List<Found>?,
+    found: Answer<Found>?,
     suggestions: Suggestions?,
     painter: PortraitPainter,
     onTarget: (Target) -> Unit,
@@ -159,7 +166,7 @@ internal fun SearchPanel(
             singleLine = true,
             shape = MaterialTheme.shapes.extraLarge,
             keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, autoCorrectEnabled = false, imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions { found?.firstOrNull()?.let { onTarget(it.target) } },
+            keyboardActions = KeyboardActions { found?.takeIf { it.query == query }?.list?.firstOrNull()?.let { onTarget(it.target) } },
             colors = TextFieldDefaults.colors(
                 focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
                 focusedContainerColor = colors.surfaceContainerHighest, unfocusedContainerColor = colors.surfaceContainerHighest,
@@ -167,7 +174,7 @@ internal fun SearchPanel(
         )
         if (query.isBlank()) {
             if (suggestions != null) SuggestionGrid(state, suggestions, painter, onTarget)
-        } else if (found != null && found.isEmpty()) {
+        } else if (found != null && found.list.isEmpty()) {
             LaunchedEffect(Unit) { view.performHapticFeedback(HapticFeedbackConstants.REJECT) }
             NothingFound()
         } else if (found != null) {
@@ -175,7 +182,7 @@ internal fun SearchPanel(
             // Le meilleur résultat reste en vue quand la frappe change la liste.
             LaunchedEffect(found) { list.scrollToItem(0) }
             LazyColumn(state = list, contentPadding = PaddingValues(vertical = 12.dp)) {
-                items(found, key = { it.target.toString() }) {
+                items(found.list, key = { it.target.toString() }) {
                     val detail = it.target.kind(state.assets.catalog).replaceFirstChar(Char::uppercase) + "\n" + it.here.text
                     TargetRow(state, it.target, painter, detail, Modifier.animateItem()) { onTarget(it.target) }
                 }

@@ -101,7 +101,7 @@ class TargetTest {
 
     private val arc = timeArc(Instant.parse("2027-01-15T21:30:00Z").toEpochMilli(), Grenoble)
 
-    private fun standing(target: Target, at: String): Standing {
+    private fun standing(target: Target, at: String, arc: TimeArc = this.arc): Standing {
         val instant = Instant.parse(at)
         val sky = Sky(instant, Grenoble)
         val vectors = target.vectors(catalog, sky)
@@ -122,6 +122,10 @@ class TargetTest {
         assertEquals(Standing.RISES, standing(Target.Star(star("Antarès")), "2027-01-15T22:00:00Z"))
         assertEquals(Standing.VISIBLE, standing(Target.Body(SolarBody.SUN), "2027-01-15T12:00:00Z"))
         assertEquals(Standing.RISES, standing(Target.Body(SolarBody.SUN), "2027-01-15T22:00:00Z"))
+        // Encore levé, à 2°, en pleine nuit : l'aube n'y est pour rien.
+        assertEquals(Standing.VISIBLE, standing(sirius, "2027-02-15T01:20:00Z", timeArc(Instant.parse("2027-02-15T01:20:00Z").toEpochMilli(), Grenoble)))
+        // La Lune du matin est encore là : elle ne « se lève » pas.
+        assertEquals(Standing.TOO_BRIGHT, standing(Target.Body(SolarBody.MOON), "2027-01-27T08:30:00Z", timeArc(Instant.parse("2027-01-27T08:30:00Z").toEpochMilli(), Grenoble)))
     }
 
     @Test

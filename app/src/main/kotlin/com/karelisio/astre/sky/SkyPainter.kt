@@ -11,12 +11,14 @@ import android.graphics.Paint
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.graphics.Typeface
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.withRotation
 import com.karelisio.astre.R
 import com.karelisio.astre.astro.Catalog
+import com.karelisio.astre.astro.Place
 import com.karelisio.astre.astro.Sky
 import com.karelisio.astre.astro.SolarBody
 import kotlin.math.abs
@@ -51,18 +53,23 @@ private val BodyColors = intArrayOf(0xFFF1C4, 0xF4EFE2, 0xD9C3AE, 0xFFF3D2, 0xFF
 /** Pôle nord de Saturne (équatorial J2000, UAI) : l'axe des anneaux. */
 private val SaturnPole = floatArrayOf(.0853f, .0732f, .9937f)
 
-/** Dessine le ciel. À refaire quand la densité, la taille de police ou la nuit rouge changent. */
-class SkyPainter(private val assets: SkyAssets, density: Density, private val red: Boolean, private val animate: Boolean) {
+/**
+ * Dessine le ciel. À refaire quand la densité, la taille de police, la nuit rouge ou les animations changent.
+ * `covered` : zones de l'écran prises par l'habillage, en pixels, lues à chaque image : aucun nom n'y est écrit.
+ */
+class SkyPainter(
+    private val assets: SkyAssets,
+    density: Density,
+    private val red: Boolean,
+    private val animate: Boolean,
+    private val covered: Array<Rect?>,
+) {
     private val catalog = assets.catalog
     private val dp = density.density
     val mesh = SkyMesh(catalog, assets.relief, dp, red)
 
     /** Constellation à mettre en valeur, ou -1. */
     var focus = -1
-
-    /** Bas de la zone réservée aux textes de l'écran, en pixels : aucun nom n'y est écrit. */
-    var headerRight = 0f
-    var headerBottom = 0f
 
     private val background = RuntimeShader(SKY_SHADER)
     private val backgroundPaint = Paint()
@@ -91,7 +98,7 @@ class SkyPainter(private val assets: SkyAssets, density: Density, private val re
     private val starWidths = FloatArray(catalog.size) // mesurées à la première apparition
     private val bodyWidths = FloatArray(bodyNames.size) { bodyText.measureText(bodyNames[it]) }
     private val constellationWidths = FloatArray(assets.constellationNames.size) { constellationText.measureText(assets.constellationNames[it]) }
-    private val labels = Labels(catalog.size + bodyNames.size + constellationWidths.size, 5 * dp, animate)
+    private val labels = Labels(catalog.size + bodyNames.size + constellationWidths.size + Cardinals.size, 5 * dp, animate)
 
     private val polaris = assets.starNames.indexOf("Étoile polaire")
     private val glow = FloatArray(constellationWidths.size)
@@ -118,11 +125,11 @@ class SkyPainter(private val assets: SkyAssets, density: Density, private val re
     }
 
     /** `nanos` : horloge des images, pour les animations. La vue doit avoir la taille du canevas. */
-    fun draw(canvas: Canvas, view: Viewpoint, ephemeris: Ephemeris, epochMillis: Long, nanos: Long) {
+    fun draw(canvas: Canvas, view: Viewpoint, ephemeris: Ephemeris, place: Place, epochMillis: Long, nanos: Long) {
         val seconds = ((nanos - lastNanos) / 1e9f).coerceIn(0f, .1f)
         lastNanos = nanos
         val sky = ephemeris.sky
-        sky.orient(epochMillis, ephemeris.place)
+        sky.orient(epochMillis, place)
         mesh.aim(view, sky, ephemeris.faintest)
         // De nuit 1 ; en plein jour, constellations et planètes restent devinées.
         val ghost = ((ephemeris.faintest + 1) / 4).coerceIn(.34f, 1f)
@@ -142,7 +149,7 @@ class SkyPainter(private val assets: SkyAssets, density: Density, private val re
         drawBodies(canvas, view, sky)
         shadow = if (ghost < .6f) 0f else 3 * dp
         labels.begin(seconds)
-        labels.reserve(0f, 0f, headerRight, headerBottom)
+        for (i in covered.indices) covered[i]?.let { labels.reserve(it.left, it.top, it.right, it.bottom) }
         drawHorizon(canvas, view)
         drawLabels(canvas, view, sky, ghost)
     }
@@ -169,14 +176,21 @@ class SkyPainter(private val assets: SkyAssets, density: Density, private val re
             bodyRadius[i] = max(real, least * dp)
             // Uranus et Neptune n'apparaissent qu'en zoomant.
             val seen = ((max(faintest, mesh.limit) + 1.6f * mesh.zoom - magnitude) / 1.5f).coerceIn(if (magnitude < 4) ghost else 0f, 1f)
-            if (view.project(east, north, up)) {
+            // Un astre caché par le relief ne transparaît pas derrière les commandes.
+            val clear = mesh.clearance(sky.matrix, x, y, z, up)
+            if (view.project(east, north, up) && (clear > .5f || !isCovered(view.x, view.y))) {
                 bodyX[i] = view.x
                 bodyY[i] = view.y
-                bodyAlpha[i] = mesh.clearance(sky.matrix, x, y, z, up) * if (i <= moonIndex) 1f else seen
+                bodyAlpha[i] = clear * if (i <= moonIndex) 1f else seen
             } else {
                 bodyAlpha[i] = 0f
             }
         }
+    }
+
+    private fun isCovered(x: Float, y: Float): Boolean {
+        for (i in covered.indices) covered[i]?.let { if (x > it.left && x < it.right && y > it.top && y < it.bottom) return true }
+        return false
     }
 
     private fun drawBackground(canvas: Canvas, view: Viewpoint, ephemeris: Ephemeris) {
@@ -302,13 +316,14 @@ class SkyPainter(private val assets: SkyAssets, density: Density, private val re
             val text = if (i % 2 == 0) cardinalText else halfCardinalText
             val depth = 13 * dp + text.textSize * .72f
             // Le nord en or, comme l'étoile de l'icône.
-            text.color = shade(if (red) 0xFF0000 else if (i == 0) 0xF5BE4F else 0xE6ECFF, if (i % 2 == 0) .95f else .7f)
+            val cx = x - sin(angle) * depth * .7f
+            val cy = y + cos(angle) * depth * .7f
+            val id = catalog.size + bodyNames.size + constellationWidths.size + i
+            val alpha = labels.place(id, cx - 10 * dp, cy - 8 * dp, cx + 10 * dp, cy + 8 * dp, if (i % 2 == 0) .95f else .7f)
+            text.color = shade(if (red) 0xFF0000 else if (i == 0) 0xF5BE4F else 0xE6ECFF, alpha)
             canvas.withRotation(angle * DEGREES, x, y) {
                 canvas.drawText(Cardinals[i], x, y + depth, text)
             }
-            val cx = x - sin(angle) * depth * .7f
-            val cy = y + cos(angle) * depth * .7f
-            labels.reserve(cx - 15 * dp, cy - 13 * dp, cx + 15 * dp, cy + 13 * dp)
         }
     }
 
@@ -406,11 +421,7 @@ class SkyPainter(private val assets: SkyAssets, density: Density, private val re
 
     private fun shade(rgb: Int, alpha: Float) = (alpha.coerceIn(0f, 1f) * 255).toInt() shl 24 or rgb
 
-    private fun Density.text(weight: Int, size: TextUnit) = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
-        typeface = assets.font
-        fontVariationSettings = "'wght' $weight"
-        textSize = size.toPx()
-    }
+    private fun Density.text(weight: Int, size: TextUnit) = textPaint(assets.font, weight, size)
 
     private companion object {
         const val SPRITE = 128
@@ -428,4 +439,11 @@ class SkyPainter(private val assets: SkyAssets, density: Density, private val re
             return Bitmap.createBitmap(pixels, SPRITE, SPRITE, Bitmap.Config.ARGB_8888)
         }
     }
+}
+
+/** Pinceau de texte pour les dessins refaits à chaque image. */
+internal fun Density.textPaint(font: Typeface, weight: Int, size: TextUnit) = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+    typeface = font
+    fontVariationSettings = "'wght' $weight"
+    textSize = size.toPx()
 }

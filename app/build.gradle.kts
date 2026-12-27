@@ -42,6 +42,8 @@ android {
             it.systemProperty("robolectric.graphicsMode", "NATIVE")
             it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
             it.systemProperty("roborazzi.test.record", "true")
+            // Les heures affichées suivent le fuseau du téléphone.
+            it.systemProperty("user.timezone", "Europe/Paris")
             it.outputs.dir(layout.buildDirectory.dir("captures"))
         }
     }
@@ -51,6 +53,7 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)
     implementation(libs.activity.compose)
+    implementation(libs.datastore.preferences)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

@@ -13,7 +13,7 @@ import org.robolectric.annotation.Config
 
 /** Téléphone simulé commun à toutes les captures. SDK 35 : le plus récent que Robolectric fait tourner sur le JDK 17 de la CI. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "fr-w411dp-h891dp-port-xxhdpi")
+@Config(sdk = [35], qualifiers = "fr-rFR-w411dp-h891dp-port-xxhdpi")
 abstract class CaptureTest {
 
     protected enum class Variant(val suffix: String) { LIGHT("clair"), DARK("sombre"), RED("nuit-rouge"), LARGE("police-1.5") }

@@ -2,7 +2,7 @@
 
 Une carte du ciel en temps réel pour Android 13 et plus, hors ligne et sans compte.
 
-L'appli montre le ciel du moment, orienté par le téléphone ou au doigt. Pour l'instant, le lieu est toujours Grenoble ; le choix du lieu et le voyage dans le temps arrivent ensuite.
+L'appli montre le ciel du lieu choisi, orienté par le téléphone ou au doigt. L'arc du bas fait voyager dans la nuit : on glisse l'étoile, on lance la lecture accélérée ou on choisit une date. La nuit rouge préserve la vue dans le noir.
 
 ## Étapes manuelles
 
@@ -49,7 +49,7 @@ Pour publier, change `VERSION` et ajoute la section correspondante dans `CHANGEL
 
 ## Choix simples
 
-- **Le ciel ignore le thème clair ou sombre et les couleurs dynamiques.** Il prend les couleurs de l'heure affichée ; seuls les contrôles posés dessus suivent le thème, et les icônes système restent claires.
+- **Le ciel ignore le thème clair ou sombre et les couleurs dynamiques.** Il prend les couleurs de l'heure affichée ; les commandes posées dessus restent sombres et les icônes système claires. Seuls les panneaux (lieu, date) suivent le thème.
 - **La lumière du ciel est calculée** (diffusion par l'air, ozone, ombre de la Terre), puis exposée comme une photo : une nuit réelle serait presque noire. La lueur dorée du couchant est accentuée. La Lune éclaire peu le ciel, mais cache les étoiles les plus faibles.
 - **Le jour, constellations et planètes restent devinées** en blanc très pâle, pour savoir où elles sont.
 - **Les montagnes sont inventées**, toujours les mêmes. Ce qui passe derrière elles ou sous l'horizon est atténué, pas caché.
@@ -57,6 +57,13 @@ Pour publier, change `VERSION` et ajoute la section correspondante dans `CHANGEL
 - **Les couleurs des étoiles sont renforcées**, sinon elles paraîtraient toutes blanches.
 - **La réfraction n'est pas dessinée** : l'écart, un demi-degré au ras de l'horizon, est caché par les montagnes.
 - **Le ciel se tourne au doigt sans roulis** : l'horizon reste droit, et la visée s'arrête à 89° de hauteur.
+- **Paris tant qu'aucun lieu n'est choisi**, signalé en doré à l'écran. L'autorisation de position n'est demandée que par le bouton « Ma position ».
+- **Position approximative seulement**, à quelques kilomètres près : le ciel n'y change pas de façon visible. Le nom affiché est celui de la ville voisine.
+- **Les villes sont suivies de leur région** en France, de leur pays ailleurs, et non du département.
+- **Les heures sont celles du téléphone**, même pour un lieu lointain : l'arc de Tokyo vu de France se lit à l'heure française.
+- **L'arc montre une nuit à la fois**, du coucher au lever du Soleil ; le jour est serré aux deux bouts. Dès le lever, il passe à la nuit suivante. Sans coucher ni lever, près des pôles, il va de midi à midi.
+- **Un voyage de plus de deux jours garde la lumière du départ** jusqu'à l'arrivée : jours et nuits clignoteraient.
+- **En nuit rouge, les barres système sont cachées**, car Android ne permet pas de les teinter ; un glissement depuis le bord les rappelle. Le clavier garde ses couleurs.
 - **L'invitation à étalonner la boussole s'efface au bout de 20 secondes**, car certaines boussoles restent imprécises.
 - **Écran de démarrage du système**, sans la bibliothèque core-splashscreen, inutile à partir d'Android 13.
 - **Captures sur Android 15 simulé** (SDK 35) : les SDK suivants demandent le JDK 21, et la CI utilise le 17.
@@ -73,6 +80,7 @@ Les textes complets sont dans `app/src/main/assets/licences/`.
 
 - Étoiles : [HYG Database v4.1](https://github.com/astronexus/HYG-Database) de David Nash, licence CC BY-SA 4.0. Modifié : étoiles jusqu'à la magnitude 6,5, positions avancées à 2026.5, noms en français, format binaire. `etoiles.bin` et `noms.txt` restent sous CC BY-SA 4.0.
 - Constellations et contours de la Voie lactée : [d3-celestial](https://github.com/ofrohn/d3-celestial) d'Olaf Frohn, licence BSD à 3 clauses. Noms français retouchés, tracés rattachés aux étoiles de HYG.
+- Villes : [GeoNames](https://www.geonames.org), licence CC BY 4.0, par le paquet [geonamescache](https://github.com/yaph/geonamescache) 3.0.2. Modifié : choix selon la population, noms en français, format binaire.
 - Positions du Soleil, de la Lune et des planètes : [Astronomy Engine](https://github.com/cosinekitty/astronomy) de Don Cross, licence MIT, copié sans modification.
 - Couleur et taille des étoiles : formules de Ballesteros (2012), Kim et al. (2002), Flower (1996) et Torres (2010).
 - Valeurs de référence des tests (`app/src/test/resources/`) : [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/) pour le Système solaire, SOFA/ERFA via [astropy](https://www.astropy.org) pour les étoiles.

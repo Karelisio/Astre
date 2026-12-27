@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Astre</string>
     <string name="aim_altitude">%1$d° de hauteur</string>
     <string name="aim_below">%1$d° sous l\'horizon</string>
@@ -7,4 +7,38 @@
     <string name="follow_phone">Suivre le téléphone</string>
     <string name="calibration_title">Dessine un huit</string>
     <string name="calibration_text">La boussole manque de précision. Fais tourner ton téléphone comme ci-contre, loin des objets en métal.</string>
+
+    <string name="place_action">Changer de lieu</string>
+    <string name="place_default">Paris, faute de lieu choisi</string>
+    <string name="place_title">Lieu d\'observation</string>
+    <string name="place_measured">Position du téléphone</string>
+    <string name="place_chosen">Ville choisie</string>
+    <string name="place_mine">Ma position</string>
+    <string name="place_searching">Recherche…</string>
+    <string name="place_field">Chercher une ville</string>
+    <string name="place_clear">Effacer</string>
+    <string name="place_missing_title" tools:ignore="Typos">D\'où regardes-tu ?</string>
+    <string name="place_missing_text">Le ciel change d\'un lieu à l\'autre. En attendant, tu vois celui de Paris.</string>
+    <string name="place_choose">Choisir une ville</string>
+    <string name="place_none">Aucune ville de ce nom. Essaie la grande ville la plus proche : le ciel y est le même.</string>
+    <string name="place_refused">Position non autorisée. Choisis une ville, ou change d\'avis dans les réglages.</string>
+    <string name="place_failed">Position introuvable. Vérifie qu\'elle est activée, ou choisis une ville.</string>
+    <string name="place_settings">Ouvrir les réglages</string>
+
+    <string name="red_night">Nuit rouge</string>
+    <string name="time_arc">Arc du temps</string>
+    <string name="time_slider">Heure du ciel</string>
+    <string name="time_now">Maintenant</string>
+    <string name="time_date">Choisir une date</string>
+    <string name="time_play">Accélérer le temps</string>
+    <string name="time_speed">Vitesse : %1$s</string>
+    <string name="speed_minute">1 min/s</string>
+    <string name="speed_minutes">10 min/s</string>
+    <string name="speed_hour">1 h/s</string>
+    <string name="midnight_sun">Soleil de minuit</string>
+    <string name="polar_night">Nuit polaire</string>
+    <string name="arc_night">Coucher du Soleil à %1$s, lever à %2$s.</string>
+    <string name="arc_moon">Lune au plus haut de la nuit à %1$s.</string>
+    <string name="confirm">Valider</string>
+    <string name="cancel">Annuler</string>
 </resources>

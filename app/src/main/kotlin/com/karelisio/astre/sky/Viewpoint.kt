@@ -26,6 +26,7 @@ class Viewpoint {
     var field = 75f
         set(value) {
             field = value.coerceIn(MIN_FIELD, MAX_FIELD)
+            updateScale()
         }
     var width = 1f
         private set
@@ -35,7 +36,8 @@ class Viewpoint {
     val centerY get() = height / 2
 
     /** Pixels par unité du plan de projection, où un astre à l'angle a du centre tombe à la distance tan(a/2). */
-    val scale get() = max(width, height) / 2 / tan(field / DEGREES / 4)
+    var scale = 1f
+        private set
     val pixelsPerDegree get() = scale / 2 / DEGREES
 
     val azimuth get() = (atan2(axes[6], axes[7]) * DEGREES).let { if (it < 0) it + 360 else it }
@@ -48,9 +50,18 @@ class Viewpoint {
     var y = 0f
         private set
 
+    init {
+        updateScale()
+    }
+
     fun resize(width: Float, height: Float) {
         this.width = width
         this.height = height
+        updateScale()
+    }
+
+    private fun updateScale() {
+        scale = max(width, height) / 2 / tan(field / DEGREES / 4)
     }
 
     /** Oriente la vue. `q` amène le repère de l'écran (x droite, y haut, z vers l'observateur) dans celui du ciel. */

@@ -1,29 +1,48 @@
 package com.karelisio.astre
 
 import com.karelisio.astre.astro.Grenoble
+import com.karelisio.astre.astro.Place
 import com.karelisio.astre.astro.SolarBody
 import com.karelisio.astre.sky.SkyAssets
 import com.karelisio.astre.sky.SkyState
 import com.karelisio.astre.ui.SkyContent
 import java.time.Instant
 import java.util.function.LongSupplier
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 
 /** Le ciel de Grenoble, figé à des moments choisis. */
 class SkyScreenTest : CaptureTest() {
-    private fun sky(date: String, azimuth: Float, altitude: Float, field: Float, roll: Float = 0f): SkyState {
+    private fun sky(date: String, azimuth: Float, altitude: Float, field: Float, roll: Float = 0f, place: Place = Grenoble): SkyState {
         val now = Instant.parse(date).toEpochMilli()
-        return SkyState(Assets, Grenoble, animate = false, clock = LongSupplier { now }).apply {
+        return SkyState(Assets, place, animate = false, clock = LongSupplier { now }).apply {
             pilot.look(azimuth, altitude, roll)
             view.field = field
             updateAim()
         }
     }
 
-    private fun capture(name: String, state: SkyState, vararg variants: Variant = arrayOf(Variant.DARK), calibrate: Boolean = false, follow: Boolean = true) {
+    private fun capture(
+        name: String, state: SkyState, vararg variants: Variant = arrayOf(Variant.DARK), calibrate: Boolean = false, follow: Boolean = true,
+        place: String? = "Grenoble",
+    ) {
         if (follow) state.pilot.follow()
-        captureVariants(name, *variants) { SkyContent(state, canFollow = true, needsCalibration = calibrate) }
+        captureVariants(name, *variants) { SkyContent(state, true, calibrate, place, {}, {}, {}) }
+    }
+
+    /** Décale le temps comme le ferait le doigt, éphéméride et arc compris. */
+    private fun SkyState.shiftTo(date: String) = apply {
+        travelTo(Instant.parse(date).toEpochMilli())
+        runBlocking {
+            val refresh = launch { refresh() }
+            val before = ephemeris
+            while (ephemeris === before) delay(1)
+            refresh.cancel()
+        }
+        updateAim()
     }
 
     @Test
@@ -52,12 +71,26 @@ class SkyScreenTest : CaptureTest() {
     })
 
     @Test
-    fun etalonnage() = capture("ciel-etalonnage", sky("2027-08-04T21:30:00Z", 95f, 30f, 75f), Variant.LIGHT, Variant.RED, Variant.LARGE, calibrate = true, follow = false)
+    fun etalonnage() = capture("ciel-etalonnage", sky("2027-08-04T21:30:00Z", 95f, 30f, 75f), Variant.LIGHT, Variant.RED, Variant.LARGE, calibrate = true)
+
+    @Test
+    fun `heure decalee`() = capture(
+        "ciel-decale", sky("2027-01-15T17:40:00Z", 180f, 32f, 78f).shiftTo("2027-01-16T02:20:00Z"), Variant.DARK, Variant.RED, Variant.LARGE, follow = false,
+    )
+
+    @Test
+    fun `matin, lecture acceleree et lieu manquant`() = capture(
+        "ciel-lecture", sky("2027-09-25T05:35:00Z", 85f, 22f, 80f).apply { play(600) }, place = null,
+    )
+
+    @Test
+    fun `soleil de minuit`() = capture("ciel-soleil-de-minuit", sky("2027-06-21T21:30:00Z", 340f, 15f, 80f, place = Place(69.65, 18.96)), place = "Tromsø")
 
     @Test
     fun paysage() {
         RuntimeEnvironment.setQualifiers("w891dp-h411dp-land-xxhdpi")
         capture("ciel-paysage", sky("2027-08-04T21:30:00Z", 60f, 24f, 90f), follow = false)
+        capture("ciel-paysage-decale", sky("2027-06-15T15:00:00Z", 245f, 32f, 85f).shiftTo("2027-06-15T19:40:00Z"), follow = false)
     }
 
     private companion object {

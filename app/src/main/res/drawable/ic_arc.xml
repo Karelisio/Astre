@@ -1,0 +1,16 @@
+<!-- L'étoile sur sa voûte : l'arc du temps. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M2.5,18.5A10.4,10.4 0 0 1 7.2,9.6M16.8,9.6A10.4,10.4 0 0 1 21.5,18.5M8.5,18.5H15.5"
+        android:strokeWidth="1.8"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,3C12.32,6.5 13.1,7.28 16.6,7.6C13.1,7.92 12.32,8.7 12,12.2C11.68,8.7 10.9,7.92 7.4,7.6C10.9,7.28 11.68,6.5 12,3Z" />
+</vector>

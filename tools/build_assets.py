@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Génère app/src/main/assets/ à partir de HYG v4.1 et de d3-celestial. Déterministe à version de Pillow égale.
+"""Génère app/src/main/assets/ à partir de HYG v4.1, de d3-celestial et de GeoNames. Déterministe à version de Pillow égale.
 
 Usage : python3 -I tools/build_assets.py [dossier]
-Le dossier contient hyg.csv, constellations.json, constellations.lines.json et mw.json ; sans lui, ils sont téléchargés.
+Le dossier contient hyg.csv, constellations.json, constellations.lines.json, mw.json et cities500.json (tiré du paquet PyPI
+geonamescache 3.0.2) ; sans lui, ils sont téléchargés.
 Seule dépendance : Pillow, pour la Voie lactée.
 
 Fichiers produits (gros-boutistes, lus par Catalog.kt) :
@@ -15,15 +16,22 @@ Fichiers produits (gros-boutistes, lus par Catalog.kt) :
   déclinaison du nom (degrés), tracés « i,j,k;l,m » en indices d'étoiles ; séparés par des tabulations.
 - voie_lactee.webp : intensité en gris, équirectangulaire. Bord gauche à 0 h, ascension droite croissante vers la
   droite ; pôle nord en haut.
+- villes.bin : texte compressé par gzip (lu par Cities.kt), une ville par ligne, par population décroissante : nom français,
+  pays sur deux lettres suivi en France du code de région, latitude et longitude en centièmes de degré, autre nom ou vide,
+  grande ville proche pour départager deux homonymes d'une même région ou vide ; séparés par des tabulations.
 """
 import array
+import collections
 import csv
+import gzip
 import io
 import json
 import math
 import random
+import re
 import sys
 import urllib.request
+import zipfile
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
@@ -35,6 +43,7 @@ SOURCES = {
     "constellations.json": D3 + "constellations.json",
     "constellations.lines.json": D3 + "constellations.lines.json",
     "mw.json": D3 + "mw.json",
+    "cities500.json": "https://files.pythonhosted.org/packages/py3/g/geonamescache/geonamescache-3.0.2-py3-none-any.whl",
 }
 MAX_MAGNITUDE = 6.5
 YEARS = 26.5  # de J2000 à 2026.5
@@ -248,12 +257,121 @@ def build_milky_way(levels):
     Image.frombytes("L", (WIDTH, HEIGHT), bytes(pixels)).save(ASSETS / "voie_lactee.webp", quality=92, method=6)
 
 
+FRANCE = "FR GP MQ GF RE YT PM BL MF NC PF WF".split()
+# Population minimale : France, voisins francophones, Québec, reste du monde.
+SMALLEST = dict.fromkeys(FRANCE, 500) | dict.fromkeys("BE CH LU MC".split(), 2000)
+
+# GeoNames compte aussi des quartiers : autour de Paris et de Marseille, seules ces communes sont gardées.
+SUBURBS = {
+    (48.857, 2.345, 6.3): "Paris,Bagnolet,Charenton-le-Pont,Clichy,Gentilly,Ivry-sur-Seine,Le Kremlin-Bicêtre,Le Pré-Saint-Gervais,"
+    "Les Lilas,Levallois-Perret,Malakoff,Montrouge,Neuilly-sur-Seine,Pantin,Saint-Mandé,Saint-Ouen,Vanves".split(","),
+    (43.297, 5.38, 9): ["Marseille", "Plan-de-Cuques", "Allauch"],
+}
+
+# Noms d'usage en français, quand ils diffèrent. Le nom de GeoNames reste cherchable.
+FRENCH_CITIES = {
+    "FR": "Dunkirk=Dunkerque",
+    "BE": "Brussels=Bruxelles,Antwerp=Anvers,Gent=Gand,Brugge=Bruges,Leuven=Louvain,Mechelen=Malines,Kortrijk=Courtrai,Ieper=Ypres,"
+    "Ostend=Ostende,Aalst=Alost,Dendermonde=Termonde,Tienen=Tirlemont,Tongeren=Tongres,Halle=Hal,Vilvoorde=Vilvorde,"
+    "Oudenaarde=Audenarde,Ronse=Renaix,Geraardsbergen=Grammont,Lier=Lierre,Diksmuide=Dixmude,Roeselare=Roulers,Menen=Menin,"
+    "Veurne=Furnes,Sint-Truiden=Saint-Trond,Sint-Niklaas=Saint-Nicolas-Waes,De Panne=La Panne,Koksijde=Coxyde,Nieuwpoort=Nieuport,"
+    "Sint-Genesius-Rode=Rhode-Saint-Genèse",
+    "CH": "Geneva=Genève,Bern=Berne,Basel=Bâle,Luzern=Lucerne,Zürich=Zurich,Solothurn=Soleure,Sitten=Sion,Sankt Gallen=Saint-Gall,"
+    "Schaffhausen=Schaffhouse,Chur=Coire,Biel/Bienne=Bienne,Thun=Thoune,Winterthur=Winterthour,Zug=Zoug,Burgdorf=Berthoud,"
+    "Martigny-Ville=Martigny,Schwyz=Schwytz,Murten/Morat=Morat",
+    "GB": "London=Londres,Edinburgh=Édimbourg",
+    "DE": "Köln=Cologne,Frankfurt am Main=Francfort-sur-le-Main,Hamburg=Hambourg,Dresden=Dresde,Bremen=Brême,"
+    "Hannover=Hanovre,Aachen=Aix-la-Chapelle,Mainz=Mayence,Freiburg=Fribourg-en-Brisgau,Braunschweig=Brunswick,Magdeburg=Magdebourg,"
+    "Trier=Trèves,Saarbrücken=Sarrebruck,Augsburg=Augsbourg,Duisburg=Duisbourg,Regensburg=Ratisbonne,"
+    "Koblenz=Coblence",
+    "AT": "Vienna=Vienne,Salzburg=Salzbourg",
+    "IT": "Genoa=Gênes,Bologna=Bologne,Venice=Venise,Verona=Vérone,Messina=Messine,Padua=Padoue,"
+    "Taranto=Tarente,Parma=Parme,Modena=Modène,Livorno=Livourne,Ferrara=Ferrare,Salerno=Salerne,Siracusa=Syracuse,Bergamo=Bergame,"
+    "Trento=Trente,Perugia=Pérouse,Vicenza=Vicence,Pisa=Pise,Ravenna=Ravenne,Ancona=Ancône,Palermo=Palerme,Catania=Catane",
+    "ES": "Barcelona=Barcelone,Valencia=Valence,Zaragoza=Saragosse,Sevilla=Séville,Málaga=Malaga,Murcia=Murcie,Córdoba=Cordoue,"
+    "Granada=Grenade,Cartagena=Carthagène,Pamplona=Pampelune,A Coruña=La Corogne,Cádiz=Cadix,Salamanca=Salamanque,"
+    "Gasteiz / Vitoria=Vitoria,Donostia / San Sebastián=Saint-Sébastien,Castelló de la Plana=Castellón de la Plana,Lleida=Lérida,"
+    "Tarragona=Tarragone,Girona=Gérone",
+    "PT": "Lisbon=Lisbonne",
+    "NL": "The Hague=La Haye,Groningen=Groningue,Nijmegen=Nimègue,'s-Hertogenbosch=Bois-le-Duc,Leiden=Leyde",
+    "DK": "Copenhagen=Copenhague,Århus=Aarhus", "SE": "Gothenburg=Göteborg",
+    "PL": "Warsaw=Varsovie,Kraków=Cracovie", "CZ": "Pilsen=Plzeň", "RO": "Bucharest=Bucarest,Iaşi=Iași",
+    "GR": "Athens=Athènes,Thessaloníki=Thessalonique,Pátra=Patras,Piraeus=Le Pirée,Irákleion=Héraklion,Lárisa=Larissa",
+    "UA": "Kyiv=Kiev,Odesa=Odessa,Sevastopol=Sébastopol,Mykolayiv=Mykolaïv,Zaporizhzhya=Zaporijjia",
+    "RU": "Moscow=Moscou,Saint Petersburg=Saint-Pétersbourg,Novosibirsk=Novossibirsk,Yekaterinburg=Iekaterinbourg,"
+    "Nizhniy Novgorod=Nijni Novgorod,Chelyabinsk=Tcheliabinsk,Rostov-on-Don=Rostov-sur-le-Don,Ufa=Oufa,Krasnoyarsk=Krasnoïarsk,"
+    "Voronezh=Voronej,Irkutsk=Irkoutsk,Yakutsk=Iakoutsk,Murmansk=Mourmansk,Tyumen=Tioumen,Yaroslavl=Iaroslavl,"
+    "Arkhangel’sk=Arkhangelsk",
+    "TR": "İzmir=Izmir,Diyarbakır=Diyarbakir",
+    "EG": "Cairo=Le Caire,Alexandria=Alexandrie,Giza=Gizeh,Port Said=Port-Saïd,Luxor=Louxor,Aswān=Assouan,Al Mansurah=Mansourah,"
+    "Ismailia=Ismaïlia,Assiut=Assiout",
+    "MA": "Fes=Fès,Tangier=Tanger,Marrakesh=Marrakech,Meknes=Meknès,Kenitra=Kénitra",
+    "DZ": "Algiers=Alger,Sidi Bel Abbes=Sidi Bel Abbès", "TN": "Aryanah=Ariana,Sukrah=La Soukra",
+    "LB": "Beirut=Beyrouth,Sidon=Saïda,Tyre=Tyr", "SY": "Aleppo=Alep,Damascus=Damas,Latakia=Lattaquié,Ḩamāh=Hama,Ţarţūs=Tartous",
+    "IL": "Jerusalem=Jérusalem,Haifa=Haïfa,Tel Aviv=Tel-Aviv",
+    "IQ": "Baghdad=Bagdad,Mosul=Mossoul,Basrah=Bassora,Kirkuk=Kirkouk,Sulaymaniyah=Souleimaniye,Najaf=Nadjaf,Karbala=Kerbala",
+    "IR": "Tehran=Téhéran,Isfahan=Ispahan,Shiraz=Chiraz,Mashhad=Machhad",
+    "SA": "Riyadh=Riyad,Jeddah=Djeddah,Makkah=La Mecque,Madinah=Médine", "AE": "Dubai=Dubaï,Abu Dhabi=Abou Dabi,Sharjah=Charjah",
+    "KW": "Kuwait City=Koweït", "AF": "Kabul=Kaboul",
+    "IN": "Mumbai=Bombay,Kolkata=Calcutta,Chennai=Madras,Puducherry=Pondichéry,Varanasi=Bénarès,Bengaluru=Bangalore",
+    "NP": "Kathmandu=Katmandou", "BD": "Dhaka=Dacca", "MM": "Yangon=Rangoun",
+    "VN": "Ho Chi Minh City=Hô Chi Minh-Ville,Hanoi=Hanoï,Haiphong=Haïphong,Huế=Hué",
+    "CN": "Beijing=Pékin,Guangzhou=Canton,Nanjing=Nankin",
+    "KR": "Seoul=Séoul", "SG": "Singapore=Singapour", "MN": "Ulan Bator=Oulan-Bator",
+    "UZ": "Tashkent=Tachkent,Samarkand=Samarcande,Bukhara=Boukhara", "GE": "Tbilisi=Tbilissi", "AM": "Yerevan=Erevan",
+    "AZ": "Baku=Bakou", "KG": "Bishkek=Bichkek", "TM": "Ashgabat=Achgabat", "TJ": "Dushanbe=Douchanbé",
+    "MX": "Mexico City=Mexico", "CU": "Havana=La Havane", "DO": "Santo Domingo=Saint-Domingue", "GT": "Guatemala City=Guatemala",
+    "PA": "Panamá=Panama", "US": "New York City=New York,Philadelphia=Philadelphie,New Orleans=La Nouvelle-Orléans,The Bronx=Bronx",
+    "BR": "Brasília=Brasilia", "PY": "Asunción=Asuncion", "CO": "Bogotá=Bogota,Cartagena=Carthagène",
+    "ZA": "Cape Town=Le Cap", "ET": "Addis Ababa=Addis-Abeba", "SO": "Mogadishu=Mogadiscio",
+    "TD": "N'Djamena=N'Djaména", "TZ": "Dar es Salaam=Dar es Salam",
+    "PH": "Manila=Manille", "CY": "Nicosia=Nicosie",
+    "MD": "Chisinau=Chișinău", "MT": "Valletta=La Valette",
+}
+
+
+def build_cities(cities):
+    french = {(country, name): new for country, pairs in FRENCH_CITIES.items()
+              for name, _, new in (pair.partition("=") for pair in pairs.split(",") if pair)}
+    kept = []
+    for city in sorted(cities.values(), key=lambda c: (-c["population"], c["geonameid"])):
+        country, name = city["countrycode"], city["name"]
+        smallest = 5000 if country == "CA" and city["admin1code"] == "10" else SMALLEST.get(country, 100000)
+        if city["population"] < smallest:
+            continue
+        new = french.get((country, name), name)
+        if country in SMALLEST and new == name and re.search(r"[/(]|^(Paris|Lyon|Marseille|Plaine) \d", name):
+            continue
+        place = city["latitude"], city["longitude"]
+        if country == "FR" and any(distance(place, (lat, lon)) < radius and name not in names for (lat, lon, radius), names in SUBURBS.items()):
+            continue
+        area = country + (city["admin1code"] if country == "FR" else "")
+        kept.append((new, area, place, name if new != name else "", city["population"]))
+    homonyms = collections.Counter((name, area) for name, area, *_ in kept)
+    rows = []
+    for name, area, place, other, _ in kept:
+        near = ""
+        if homonyms[name, area] > 1 and area[:2] in FRANCE:
+            near = min((c for c in kept if c[4] >= 15000 and c[1][:2] == area[:2] and c[0] != name), key=lambda c: distance(place, c[2]), default=("",))[0]
+        rows.append("\t".join((name, area, str(round(place[0] * 100)), str(round(place[1] * 100)), other, near)))
+    (ASSETS / "villes.bin").write_bytes(gzip.compress("\n".join(rows).encode("utf-8"), 9, mtime=0))
+    print(f"{len(rows)} villes")
+
+
+def distance(a, b):
+    """Kilomètres, à plat : assez juste entre voisins."""
+    return math.hypot(a[0] - b[0], (a[1] - b[1]) * math.cos(math.radians(a[0]))) * 111.2
+
+
 def main():
     def read(name):
         if len(sys.argv) > 1:
             return (Path(sys.argv[1]) / name).read_text(encoding="utf-8")
         with urllib.request.urlopen(SOURCES[name], timeout=120) as response:
-            return response.read().decode("utf-8")
+            data = response.read()
+        if SOURCES[name].endswith(".whl"):
+            data = zipfile.ZipFile(io.BytesIO(data)).read("geonamescache/data/" + name)
+        return data.decode("utf-8")
 
     # Le Serpent est en deux parties : la première, la Tête, donne la place du nom.
     features = {}
@@ -263,7 +381,8 @@ def main():
     stars = build_stars(read("hyg.csv"), list(features), genitives)
     build_constellations(features, json.loads(read("constellations.lines.json")), stars)
     build_milky_way(json.loads(read("mw.json")))
-    for name in ("etoiles.bin", "noms.txt", "constellations.txt", "voie_lactee.webp"):
+    build_cities(json.loads(read("cities500.json")))
+    for name in ("etoiles.bin", "noms.txt", "constellations.txt", "voie_lactee.webp", "villes.bin"):
         print(f"{name} : {(ASSETS / name).stat().st_size} octets")
 
 

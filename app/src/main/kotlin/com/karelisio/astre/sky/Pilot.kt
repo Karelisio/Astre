@@ -11,7 +11,10 @@ import kotlin.math.exp
 import kotlin.math.sin
 
 /** Qui tient la vue : le téléphone ([following]) ou les doigts. [advance] la met à jour à chaque image. */
-class Pilot(private val view: Viewpoint, private val animate: Boolean = true) {
+class Pilot(private val view: Viewpoint, animate: Boolean = true) {
+    /** Faux quand le téléphone demande de réduire les animations. */
+    var animate by mutableStateOf(animate)
+
     /** Vrai quand la vue suit le téléphone, y compris pendant le retour vers lui. */
     var following by mutableStateOf(false)
         private set

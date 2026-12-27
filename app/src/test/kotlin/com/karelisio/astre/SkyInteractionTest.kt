@@ -4,9 +4,23 @@ import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.os.Looper
 import android.os.SystemClock
+import android.view.InputDevice
 import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.Window
 import androidx.activity.compose.setContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
 import com.karelisio.astre.astro.Grenoble
+import com.karelisio.astre.astro.Sky
+import com.karelisio.astre.data.Settings
+import com.karelisio.astre.data.SettingsStore
 import com.karelisio.astre.sky.Compass
 import com.karelisio.astre.sky.SkyAssets
 import com.karelisio.astre.sky.SkyState
@@ -14,6 +28,11 @@ import com.karelisio.astre.sky.turnBefore
 import com.karelisio.astre.ui.SkyScreen
 import com.karelisio.astre.ui.theme.AstreTheme
 import java.time.Duration
+import java.time.Instant
+import kotlin.math.abs
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -21,8 +40,10 @@ import org.junit.Test
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.shadows.SensorEventBuilder
 import org.robolectric.shadows.ShadowChoreographer
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowSensor
 
 /** L'écran vivant : boussole, doigts, bouton de suivi et cycle de vie. */
@@ -31,39 +52,97 @@ class SkyInteractionTest : CaptureTest() {
     private val sensors = shadowOf(app.getSystemService(SensorManager::class.java))
     private val sensor = ShadowSensor.newInstance(Sensor.TYPE_ROTATION_VECTOR)
     private var nanos = 1L
+    private var opened: ActivityController<MainActivity>? = null
 
-    private fun idle(millis: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
+    /** Par petits pas : un grand saut ne donnerait qu'une seule image. */
+    private fun idle(millis: Long) = repeat(((millis + 7) / 8).toInt()) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(8)) }
 
     /** Le téléphone vise un azimut magnétique, à 10° de hauteur, pendant une durée. */
     private fun hold(azimuth: Float, millis: Int, accuracy: Int = SensorManager.SENSOR_STATUS_ACCURACY_HIGH) {
         val q = floatArrayOf(0f, 0f, 0f, 1f, .1f)
         turnBefore(q, 2, -azimuth)
         turnBefore(q, 0, 100f)
-        repeat(millis / 10) {
-            nanos += 10_000_000
+        repeat(millis / 8) {
+            nanos += 8_000_000
             sensors.sendSensorEventToListeners(
                 SensorEventBuilder.newBuilder().setSensor(sensor).setValues(q).setTimestamp(nanos).setAccuracy(accuracy).build(),
             )
-            idle(10)
+            idle(8)
         }
+    }
+
+    /** Les coroutines qui attendent (`delay`, autres fils) suivent l'horloge réelle et non le temps simulé : on leur laisse le temps. */
+    private fun await(what: String, ready: () -> Boolean) {
+        val limit = System.nanoTime() + 20_000_000_000
+        while (!ready() && System.nanoTime() < limit) {
+            Thread.sleep(5)
+            idle(8)
+        }
+        assertTrue(what, ready())
+    }
+
+    private fun open(): ActivityController<MainActivity> {
+        // Des images toutes les 8 ms de temps simulé ; sinon l'horloge avance d'elle-même et la boucle d'images ne rend jamais la main.
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(8))
+        return Robolectric.buildActivity(MainActivity::class.java).setup().also { opened = it }
+    }
+
+    /** L'horloge d'images de Compose survit au test : une image restée en attente la bloquerait pour le suivant. */
+    @After
+    fun close() {
+        opened?.close()
+        // Les calculs en cours dans d'autres fils finissent aussi par rendre la main à cette horloge.
+        repeat(100) {
+            Thread.sleep(10)
+            idle(8)
+        }
+    }
+
+    private fun Window.touch(action: Int, first: Offset, second: Offset? = null) {
+        val at = listOfNotNull(first, second)
+        val now = SystemClock.uptimeMillis()
+        val properties = Array(at.size) { MotionEvent.PointerProperties().apply { id = it } }
+        val coordinates = Array(at.size) { i -> MotionEvent.PointerCoords().apply { x = at[i].x; y = at[i].y; pressure = 1f } }
+        superDispatchTouchEvent(MotionEvent.obtain(now, now, action, at.size, properties, coordinates, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0))
+        idle(16)
+    }
+
+    private fun Window.tap(at: Offset) {
+        touch(MotionEvent.ACTION_DOWN, at)
+        touch(MotionEvent.ACTION_UP, at)
+        idle(16)
+    }
+
+    private fun View.roots(): Sequence<RootForTest> = sequence {
+        if (this@roots is RootForTest) yield(this@roots)
+        if (this@roots is ViewGroup) for (i in 0 until childCount) yieldAll(getChildAt(i).roots())
+    }
+
+    /** L'élément de l'écran que TalkBack annonce ainsi. */
+    private fun Window.find(label: String): SemanticsNode? = decorView.roots().flatMap {
+        // Robolectric ne redessine pas les fenêtres : la mise en page attendrait la prochaine image.
+        it.measureAndLayoutForTest()
+        it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true)
+    }.firstOrNull { node ->
+        node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith(label) } ||
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == label }
+    }
+
+    private fun Window.center(label: String): Offset {
+        await(label) { find(label) != null }
+        return find(label)!!.boundsInRoot.center
     }
 
     @Test
     fun `suit le telephone, puis le doigt, puis revient`() {
-        // Des images toutes les 8 ms de temps simulé ; sinon l'horloge avance d'elle-même et la boucle d'images ne rend jamais la main.
-        ShadowChoreographer.setPaused(true)
-        ShadowChoreographer.setFrameDelay(Duration.ofMillis(8))
         sensors.addSensor(sensor)
         val state = SkyState(SkyAssets(app), Grenoble)
-        val compass = Compass(app, Grenoble)
-        val activity = Robolectric.buildActivity(MainActivity::class.java).setup()
-        val window = activity.get().window.decorView
-        fun touch(action: Int, x: Float, y: Float) {
-            val now = SystemClock.uptimeMillis()
-            MotionEvent.obtain(now, now, action, x, y, 0).let(window::dispatchTouchEvent)
-            idle(16)
-        }
-        activity.get().setContent { AstreTheme { SkyScreen(state, compass) } }
+        val compass = Compass(app)
+        val activity = open()
+        val window = activity.get().window
+        activity.get().setContent { AstreTheme { SkyScreen(state, compass, null, {}, {}) } }
+        app.resources.displayMetrics.run { state.view.resize(widthPixels.toFloat(), heightPixels.toFloat()) }
         idle(100)
         assertTrue(sensors.hasListener(compass))
 
@@ -71,38 +150,107 @@ class SkyInteractionTest : CaptureTest() {
         // Déclinaison d'environ 3° est à Grenoble : azimut vrai = azimut magnétique + 3°.
         assertEquals(273f, state.view.azimuth, 1f)
         assertEquals(10f, state.view.altitude, .2f)
-        // La direction affichée suit l'horloge réelle (delay), pas le temps simulé : on lui laisse le temps d'arriver.
-        val limit = System.nanoTime() + 10_000_000_000
-        while (state.aim.direction != "Plein ouest" && System.nanoTime() < limit) {
-            Thread.sleep(10)
-            idle(0)
-        }
-        assertEquals("Plein ouest", state.aim.direction)
+        await("Plein ouest") { state.aim.direction == "Plein ouest" }
         assertFalse(compass.needsCalibration)
 
         hold(270f, 2000, SensorManager.SENSOR_STATUS_UNRELIABLE)
         assertTrue(compass.needsCalibration)
         hold(270f, 2000)
         assertFalse(compass.needsCalibration)
+        // Redevenue mauvaise bien plus tard, la boussole le redemande ; mauvaise sans cesse, elle renonce.
+        hold(270f, 22_000)
+        hold(270f, 2000, SensorManager.SENSOR_STATUS_UNRELIABLE)
+        assertTrue(compass.needsCalibration)
+        hold(270f, 20_000, SensorManager.SENSOR_STATUS_UNRELIABLE)
+        assertFalse(compass.needsCalibration)
 
-        touch(MotionEvent.ACTION_DOWN, 300f, 1000f)
-        for (i in 1..10) touch(MotionEvent.ACTION_MOVE, 300f + 40 * i, 1000f)
-        touch(MotionEvent.ACTION_UP, 700f, 1000f)
+        // Un pincement zoome sans quitter le suivi, même quand un seul doigt reste et bouge.
+        val field = state.view.field
+        val second = MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+        window.touch(MotionEvent.ACTION_DOWN, Offset(500f, 1000f))
+        window.touch(second, Offset(500f, 1000f), Offset(700f, 1000f))
+        for (i in 1..10) window.touch(MotionEvent.ACTION_MOVE, Offset(500f - 20 * i, 1000f), Offset(700f + 20 * i, 1000f))
+        window.touch(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), Offset(300f, 1000f), Offset(900f, 1000f))
+        for (i in 1..10) window.touch(MotionEvent.ACTION_MOVE, Offset(300f + 40 * i, 1000f))
+        window.touch(MotionEvent.ACTION_UP, Offset(700f, 1000f))
+        assertTrue(state.view.field < field / 2)
+        assertTrue(state.pilot.following)
+
+        window.touch(MotionEvent.ACTION_DOWN, Offset(300f, 1000f))
+        for (i in 1..10) window.touch(MotionEvent.ACTION_MOVE, Offset(300f + 40 * i, 1000f))
+        window.touch(MotionEvent.ACTION_UP, Offset(700f, 1000f))
         assertFalse(state.pilot.following)
         hold(270f, 1500)
         // Le ciel suit le doigt vers la droite : la visée part vers la gauche.
         assertTrue("${state.view.azimuth}", state.view.azimuth < 268)
         assertEquals(0f, state.view.roll, .1f)
 
-        val x = window.width / 2f
-        val y = window.height - 44 * window.resources.displayMetrics.density
-        touch(MotionEvent.ACTION_DOWN, x, y)
-        touch(MotionEvent.ACTION_UP, x, y)
+        window.tap(window.center("Suivre le téléphone"))
         assertTrue(state.pilot.following)
         hold(270f, 2500)
         assertEquals(273f, state.view.azimuth, 1f)
 
         activity.pause().stop()
         assertFalse(sensors.hasListener(compass))
+    }
+
+    @Test
+    fun `l'arc change l'heure, Maintenant y revient, le ciel reste libre`() {
+        val state = SkyState(SkyAssets(app), Grenoble)
+        val activity = open()
+        val window = activity.get().window
+        activity.get().setContent { AstreTheme { SkyScreen(state, Compass(app), null, {}, {}) } }
+        app.resources.displayMetrics.run { state.view.resize(widthPixels.toFloat(), heightPixels.toFloat()) }
+        val arc = window.center("Heure du ciel").let { window.find("Heure du ciel")!!.boundsInRoot }
+        assertEquals(null, window.find("Maintenant"))
+
+        // Du sommet de la voûte vers la droite : après minuit solaire.
+        val top = arc.topCenter + Offset(0f, 24 * window.context.resources.displayMetrics.density)
+        val azimuth = state.view.azimuth
+        window.touch(MotionEvent.ACTION_DOWN, top)
+        idle(600)
+        val midnight = state.arc.night.midnight.toEpochMilli()
+        assertEquals(midnight.toDouble(), state.epochMillis.toDouble(), 20 * 60_000.0)
+        for (i in 1..10) window.touch(MotionEvent.ACTION_MOVE, top + Offset(20f * i, 2f * i))
+        window.touch(MotionEvent.ACTION_UP, top + Offset(200f, 20f))
+        idle(600)
+        assertTrue(state.epochMillis > midnight + 1_800_000)
+        assertEquals(azimuth, state.view.azimuth, 0f)
+        val shown = state.epochMillis
+        await("éphéméride à jour") { abs(state.ephemeris.sky.moonElongation - Sky(Instant.ofEpochMilli(shown), Grenoble).moonElongation) < .05f }
+
+        window.tap(window.center("Maintenant"))
+        idle(1700)
+        assertEquals(0L, state.shift)
+
+        window.touch(MotionEvent.ACTION_DOWN, Offset(300f, 1000f))
+        for (i in 1..10) window.touch(MotionEvent.ACTION_MOVE, Offset(300f + 40 * i, 1000f))
+        window.touch(MotionEvent.ACTION_UP, Offset(700f, 1000f))
+        assertTrue("${state.view.azimuth} au lieu de $azimuth", state.view.azimuth < azimuth - 5)
+        assertEquals(0L, state.shift)
+    }
+
+    @Test
+    fun `une ville choisie et la nuit rouge sont retenues`() {
+        val activity = open()
+        val window = activity.get().window
+        window.tap(window.center("Paris, faute de lieu choisi"))
+        await("panneau") { ShadowDialog.getLatestDialog()?.window?.find("Choisir une ville") != null }
+        val sheet = ShadowDialog.getLatestDialog().window!!
+        idle(1000)
+        sheet.find("Choisir une ville")!!.config[SemanticsActions.OnClick].action!!.invoke().let(::assertTrue)
+        await("champ") { sheet.find("Lyon") != null }
+        sheet.find("Lyon")!!.config[SemanticsActions.OnClick].action!!.invoke().let(::assertTrue)
+        await("lieu affiché") { window.find("Lyon") != null }
+        window.tap(window.center("Nuit rouge"))
+
+        val store = SettingsStore(app)
+        var kept = Settings(null, false)
+        await("réglages") {
+            kept = runBlocking { store.settings.first() }
+            kept.spot != null && kept.redNight
+        }
+        assertEquals("Lyon", kept.spot!!.name)
+        assertEquals(45.75, kept.spot!!.place.latitude, .05)
     }
 }

@@ -1,0 +1,103 @@
+package com.karelisio.astre.sky
+
+import com.karelisio.astre.CaptureTest
+import com.karelisio.astre.astro.Grenoble
+import com.karelisio.astre.astro.Place
+import java.time.Instant
+import java.util.function.LongSupplier
+import kotlin.math.abs
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.robolectric.RuntimeEnvironment
+
+private const val HOUR = 3_600_000L
+
+class SkyStateTest : CaptureTest() {
+    private val now = Instant.parse("2027-01-15T21:30:00Z").toEpochMilli()
+    private val state = SkyState(SkyAssets(RuntimeEnvironment.getApplication()), Grenoble, clock = LongSupplier { now })
+    private var nanos = 1L
+
+    /** Fait passer des images de 8 ms. */
+    private fun run(seconds: Float, each: () -> Unit = {}) = repeat((seconds / .008f).toInt()) {
+        nanos += 8_000_000
+        state.advance(nanos, null)
+        each()
+    }
+
+    @Test
+    fun `le temps suit le doigt puis revient en continu, meme de loin`() {
+        run(.1f)
+        state.seek(now + 5 * HOUR)
+        run(.6f)
+        assertEquals(5 * HOUR, state.shift)
+        for (distance in listOf(HOUR, 30 * 24 * HOUR, 70 * 365 * 24 * HOUR)) {
+            state.travelTo(now + distance)
+            run(1.6f)
+            assertEquals(distance, state.shift)
+            state.returnToNow()
+            var last = state.shift
+            run(1.6f) {
+                assertTrue(state.shift in 0..last)
+                last = state.shift
+            }
+            assertEquals(0L, state.shift)
+        }
+    }
+
+    @Test
+    fun `la lecture accelere le temps et s'arrete au premier geste`() {
+        run(.1f)
+        state.play(3600)
+        run(2f)
+        assertEquals(2.0 * HOUR, state.shift.toDouble(), .02 * HOUR)
+        state.returnToNow()
+        assertEquals(1, state.speed)
+        run(1.6f)
+        assertEquals(0L, state.shift)
+    }
+
+    @Test
+    fun `le lieu change en glissant, par le plus court chemin`() {
+        run(.1f)
+        state.moveTo(Place(-17.5, -149.6))
+        assertEquals(Place(-17.5, -149.6), state.place)
+        run(.5f)
+        assertTrue(state.shownPlace.latitude in -17.0..45.0 && state.shownPlace.longitude < 5)
+        run(1f)
+        assertEquals(state.place, state.shownPlace)
+    }
+
+    @Test
+    fun `l'ephemeride est livree meme quand le temps change sans arret`() = runBlocking {
+        val refresh = launch { state.refresh() }
+        val mover = launch {
+            while (true) {
+                run(.008f)
+                state.play(3600)
+                delay(1)
+            }
+        }
+        val first = state.ephemeris
+        withTimeout(20_000) {
+            var last = first
+            repeat(5) {
+                while (state.ephemeris === last) delay(1)
+                last = state.ephemeris
+            }
+        }
+        assertNotSame(first, state.ephemeris)
+        mover.cancel()
+        // Une fois le temps arrêté, le dernier état arrive aussi.
+        state.travelTo(now + 200 * 24 * HOUR)
+        run(1.6f)
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        withTimeout(20_000) { while (abs(state.arc.fraction(state.epochMillis) - .5f) > .49f || !state.arc.holds(state.epochMillis, Grenoble)) delay(1) }
+        refresh.cancel()
+    }
+}

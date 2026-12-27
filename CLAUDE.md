@@ -11,12 +11,12 @@ Utiliser le skill ponytail, niveau full
 
 ## Architecture
 
-Paquets sous `com.karelisio.astre` (existent : `astro/`, `sky/`, `ui/`) :
+Paquets sous `com.karelisio.astre` (existent : `astro/`, `data/`, `sky/`, `ui/`) :
 
 - `astro/` : calculs astronomiques, Kotlin pur sans Android. Directions en équatorial J2000, `Sky.matrix` les amène en x est, y nord, z haut
-- `sky/` : rendu du ciel et capteurs. `SkyState` porte l'heure, le lieu et la vue ; `Pilot` oriente `Viewpoint` (téléphone ou doigts) ; `SkyPainter` dessine le fond AGSL (`SkyShader`), puis `SkyMesh` et les noms
-- `ui/` : écrans ; `ui/theme/` : couleurs, police, nuit rouge
-- `data/` : données et réglages
+- `sky/` : rendu du ciel et capteurs. `SkyState` porte l'heure (doigt, voyage animé, lecture), le lieu et la vue ; `Pilot` oriente `Viewpoint` (téléphone ou doigts) ; `SkyPainter` dessine le fond AGSL (`SkyShader`), puis `SkyMesh` et les noms
+- `ui/` : écrans, `TimeArcPanel` (arc du temps) ; `ui/theme/` : couleurs, police, nuit rouge
+- `data/` : réglages (`SettingsStore`), villes hors ligne, position, recherche tolérante aux fautes (`Fuzzy.kt`)
 - `alerts/` : alertes ; `widget/` : widget d'écran d'accueil ; `update/` : mise à jour in-app
 - `tools/build_assets.py` : génère les données de `assets/`, à ne jamais éditer à la main ; décrit leur format
 - `io.github.cosinekitty.astronomy` : Astronomy Engine copié tel quel, à ne pas modifier
@@ -28,7 +28,7 @@ Paquets sous `com.karelisio.astre` (existent : `astro/`, `sky/`, `ui/`) :
 - 120 images/s : aucune allocation dans la boucle de dessin (`SkyMeshTest` le vérifie), et l'horloge d'images n'invalide que le dessin.
 - Retours haptiques avec `HapticFeedbackConstants`.
 - Respecter le réglage système « réduire les animations ».
-- Nuit rouge : uniquement du rouge sur noir. Hors Material, lire `LocalRedNight`.
+- Nuit rouge : uniquement du rouge sur noir. Hors Material, lire `LocalRedNight`. Fenêtre à part (panneau, dialogue) : y appeler `RedNightBars`. Sur le ciel : `OverSkyTheme`.
 - Chaque écran a ses captures Roborazzi (`captureVariants` dans `Capture.kt`) : obligatoires, à ne jamais retirer. Regarder les images après chaque changement visuel ; elles ne sont pas commitées.
 - La CI tourne sur JDK 17 : garder Robolectric sur le SDK 35 (36 et plus demandent le JDK 21).
 - `app/src/test/resources/` : valeurs publiées (JPL, SOFA). Ne jamais les ajuster au code : un écart s'explique.

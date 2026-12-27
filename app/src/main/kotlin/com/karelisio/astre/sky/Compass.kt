@@ -12,7 +12,7 @@ import androidx.compose.runtime.setValue
 import com.karelisio.astre.astro.Place
 
 /** Orientation du téléphone par rapport au nord vrai. À utiliser sur le fil principal. */
-class Compass(context: Context, place: Place) : SensorEventListener {
+class Compass(context: Context) : SensorEventListener {
     private val manager = context.getSystemService(SensorManager::class.java)
     private val sensor = manager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
         ?: manager.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR)
@@ -25,17 +25,24 @@ class Compass(context: Context, place: Place) : SensorEventListener {
     private val filter = OrientationFilter()
     private val measure = FloatArray(4)
     private val screen = FloatArray(4)
-    private val declination = floatArrayOf(0f, 0f, 0f, 1f).also {
-        // Azimut vrai = azimut magnétique + déclinaison, dans le sens des aiguilles d'une montre.
+    private val declination = floatArrayOf(0f, 0f, 0f, 1f)
+    private var bad = false
+    private var steadySince = 0L // début de l'état bon ou mauvais actuel
+    private var shownSince = 0L // début de l'invitation, 0 tant que la boussole est bonne
+
+    /** Corrige l'écart entre nord magnétique et nord vrai à cet endroit. */
+    fun setPlace(place: Place) {
         val field = GeomagneticField(place.latitude.toFloat(), place.longitude.toFloat(), 0f, System.currentTimeMillis())
-        turnBefore(it, 2, -field.declination)
+        declination.fill(0f)
+        declination[3] = 1f
+        // Azimut vrai = azimut magnétique + déclinaison, dans le sens des aiguilles d'une montre.
+        turnBefore(declination, 2, -field.declination)
     }
-    private var steadySince = 0L
-    private var shownSince = 0L
 
     fun start() {
         // 5 ms : le plus rapide sans l'autorisation HIGH_SAMPLING_RATE_SENSORS.
         sensor?.let { manager.registerListener(this, it, 5000) }
+        bad = false
         steadySince = 0
         shownSince = 0
     }
@@ -67,14 +74,13 @@ class Compass(context: Context, place: Place) : SensorEventListener {
 
     /** L'invitation n'apparaît et ne disparaît que si l'état dure, et renonce au bout de 20 s : certaines boussoles restent mauvaises. */
     private fun judge(bad: Boolean, nanos: Long) {
-        if (steadySince == 0L || bad == needsCalibration) steadySince = nanos
-        val gaveUp = shownSince != 0L && nanos - shownSince > 20_000_000_000
-        if (needsCalibration && gaveUp) {
-            needsCalibration = false
-        } else if (nanos - steadySince > 1_200_000_000 && !(bad && gaveUp)) {
-            needsCalibration = bad
-            if (bad && shownSince == 0L) shownSince = nanos
+        if (bad != this.bad) steadySince = nanos
+        this.bad = bad
+        if (nanos - steadySince > 1_200_000_000) {
+            if (!bad) shownSince = 0 else if (shownSince == 0L) shownSince = nanos
+            needsCalibration = shownSince != 0L
         }
+        if (nanos - shownSince > 20_000_000_000) needsCalibration = false
     }
 
     override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit

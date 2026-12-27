@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- L'étoile de l'icône en rouge seul, pour l'écran de démarrage de la nuit rouge. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#C00000"
+        android:pathData="M54,26C55.8,44 64,52.2 76,54C64,55.8 55.8,64 54,82C52.2,64 44,55.8 32,54C44,52.2 52.2,44 54,26Z" />
+</vector>

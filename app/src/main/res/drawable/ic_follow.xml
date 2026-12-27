@@ -1,0 +1,15 @@
+<!-- Viseur centré sur l'étoile de l'icône. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M12,5A7,7 0 1 1 12,19A7,7 0 1 1 12,5M12,1.5V5M12,19V22.5M1.5,12H5M19,12H22.5"
+        android:strokeWidth="1.8"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,7.8C12.3,11 13,11.7 16.2,12C13,12.3 12.3,13 12,16.2C11.7,13 11,12.3 7.8,12C11,11.7 11.7,11 12,7.8Z" />
+</vector>

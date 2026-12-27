@@ -1,0 +1,23 @@
+name: Build & Release
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 4 * * 1,4"
+permissions:
+  contents: write
+  actions: read
+  pull-requests: read
+jobs:
+  android:
+    uses: Karelisio/ci-android/.github/workflows/android.yml@main
+    with:
+      apk-name: Astre
+      gradle-args: -Probolectric.repo=https://maven-central.storage-download.googleapis.com/maven2
+    secrets:
+      keystore-base64: ${{ secrets.KEYSTORE_BASE64 }}
+      keystore-password: ${{ secrets.KEYSTORE_PASSWORD }}
+      key-alias: ${{ secrets.KEY_ALIAS }}
+      key-password: ${{ secrets.KEY_PASSWORD }}

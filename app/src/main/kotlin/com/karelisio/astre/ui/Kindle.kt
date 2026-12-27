@@ -87,5 +87,3 @@ internal class Spark(context: Context, red: Boolean, private val radius: Float, 
         restore()
     }
 }
-
-private fun eased(x: Float) = x.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }

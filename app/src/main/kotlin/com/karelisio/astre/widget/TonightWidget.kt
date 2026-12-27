@@ -4,7 +4,11 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Typeface
 import android.os.Build
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.util.TypedValue
 import androidx.collection.intSetOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -74,7 +78,7 @@ import com.karelisio.astre.sky.SkyAssets
 import com.karelisio.astre.ui.STALE
 import com.karelisio.astre.ui.asHour
 import com.karelisio.astre.ui.durationText
-import com.karelisio.astre.ui.headline
+import com.karelisio.astre.ui.phrases
 import com.karelisio.astre.ui.target
 import com.karelisio.astre.ui.text
 import com.karelisio.astre.ui.theme.RedNightColors
@@ -276,6 +280,18 @@ private fun NoPlace(sheet: Sheet) {
     }
 }
 
+/** Ce que vaut la nuit, dans la phrase la plus complète qui tienne en `lines` lignes de `width` dp : jamais coupée. */
+private fun WidgetNight.phrase(tonight: Tonight, context: Context, size: Float, lines: Int, width: Float): String {
+    val metrics = context.resources.displayMetrics
+    val paint = TextPaint().apply {
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, metrics)
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    }
+    val phrases = tonight.phrases(context.resources, assets.catalog)
+    // Une marge : l'écran d'accueil peut avoir une police un peu plus large.
+    return phrases.firstOrNull { StaticLayout.Builder.obtain(it, 0, it.length, paint, (.94f * width * metrics.density).toInt()).build().lineCount <= lines } ?: phrases.last()
+}
+
 /** Moyen : la Lune, ce que vaut la nuit, et le prochain rendez-vous s'il reste de la place. */
 @Composable
 private fun Line(night: WidgetNight, tonight: Tonight, sheet: Sheet) {
@@ -287,7 +303,8 @@ private fun Line(night: WidgetNight, tonight: Tonight, sheet: Sheet) {
             val room = sheet.height - 14
             val meeting = room >= 84 * fontScale
             val title = if (meeting) fitting(2, room - 40 * fontScale, 17f, fontScale) else fitting(2, room, 16f, fontScale)
-            Label(tonight.headline(context.resources, night.assets.catalog), size = title, weight = FontWeight.Medium, lines = if (meeting) 2 else (room / (title * 1.22f * fontScale)).toInt().coerceIn(2, 3))
+            val lines = if (meeting) 2 else (room / (title * 1.22f * fontScale)).toInt().coerceIn(2, 3)
+            Label(night.phrase(tonight, context, title, lines, sheet.width - 2 * MARGIN - sheet.moonSide - 12), size = title, weight = FontWeight.Medium, lines = lines)
             if (meeting) {
                 val next = tonight.coming().firstOrNull()
                 val target = if (next == null) GlanceModifier else GlanceModifier.clickable(next.visit(context, night))
@@ -310,7 +327,8 @@ private fun Night(night: WidgetNight, tonight: Tonight, sheet: Sheet, band: Shee
     Column(GlanceModifier.fillMaxSize().padding(horizontal = MARGIN.dp), Alignment.CenterVertically) {
         Row(GlanceModifier.fillMaxWidth().height(HEADER.dp), verticalAlignment = Alignment.CenterVertically) {
             MoonArt(sheet, tonight)
-            Label(tonight.headline(context.resources, catalog), GlanceModifier.defaultWeight().padding(start = 10.dp), fitting(2, HEADER - 2f, 16f, sheet.fontScale), FontWeight.Medium, lines = 2)
+            val title = fitting(2, HEADER - 2f, 16f, sheet.fontScale)
+            Label(night.phrase(tonight, context, title, 2, sheet.width - 2 * MARGIN - HEADER - 10), GlanceModifier.defaultWeight().padding(start = 10.dp), title, FontWeight.Medium, lines = 2)
         }
         Spacer(GlanceModifier.height(GAP.dp))
         BandArt(night, tonight, band)

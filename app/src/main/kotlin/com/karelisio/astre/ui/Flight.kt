@@ -62,10 +62,10 @@ internal class Flight(private val state: SkyState, private val sheet: SheetState
 
     /** Ce qu'il reste de l'astre dans le ciel : il s'éteint au départ, et une autre lumière l'y remplace une fois la fiche posée. */
     val left: Float
-        get() = if (!shared) 1f else way.let { if (it < .5f) 1 - smooth(it / .1f) else smooth((it - .86f) / .14f) }
+        get() = if (!shared) 1f else way.let { if (it < .5f) 1 - eased(it / .1f) else eased((it - .86f) / .14f) }
 
     /** Opacité du portrait posé dans la fiche : il prend le relais à l'arrivée. */
-    val landed: Float get() = if (!shared) 1f else smooth((way - .965f) / .015f)
+    val landed: Float get() = if (!shared) 1f else eased((way - .965f) / .015f)
 
     /** À l'arrêt, regarde si l'astre est à l'écran ; en vol, la réponse ne change plus. */
     fun look(painter: SkyPainter) {
@@ -81,8 +81,6 @@ internal class Flight(private val state: SkyState, private val sheet: SheetState
         shared = painter.locate(view, state.ephemeris.sky, target) && painter.spotX in 0f..view.width && painter.spotY in 0f..lowest
     }
 }
-
-private fun smooth(x: Float) = x.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
 
 /** L'astre en vol, par-dessus le ciel et la fiche. */
 @Composable
@@ -101,7 +99,7 @@ internal fun FlightLayer(flight: Flight, state: SkyState, sky: SkyPainter, portr
         path[1] = sky.spotY
         path[2] = from
         flightPath(flight.way, to.x + side / 2, to.y + side / 2, side, path)
-        val alpha = smooth(flight.way / .1f) * (1 - smooth((flight.way - .98f) / .02f))
+        val alpha = eased(flight.way / .1f) * (1 - eased((flight.way - .98f) / .02f))
         drawIntoCanvas {
             val canvas = it.nativeCanvas
             val half = path[2] / 2

@@ -1,5 +1,19 @@
 # Nouveautés d'Astre
 
+## 1.0.0
+
+- Les constellations se tracent : quand tu pointes l'une d'elles, ses traits courent d'étoile en étoile et son nom apparaît.
+- Avance dans le temps et le ciel tourne pour de vrai : les étoiles filent en longs traits lumineux, puis se reposent en douceur à l'heure voulue. Tu peux l'arrêter ou changer d'avis en route.
+- Touche un astre : il quitte le ciel, grandit et devient le portrait de sa fiche. Referme-la et il regagne sa place.
+- Le guidage se resserre à mesure que tu approches. Quand tu y es, le viseur se referme et une onde de lumière traverse le ciel.
+- Au démarrage, l'étoile de l'icône s'allume et se fond dans le ciel, qui se peuple des étoiles les plus brillantes aux plus faibles.
+- Ton téléphone vibre avec le ciel : un cran par heure sur l'arc du temps, des battements plus serrés près de l'astre cherché, un coup net quand tu le trouves. Le tout se coupe dans les réglages.
+- Si tu as réduit les animations de ton téléphone, Astre reste calme et va droit au but.
+- Les noms d'étoiles s'écrivent du côté libre : les traits des constellations ne les barrent plus.
+- En nuit rouge, plus aucun éclat bleu dans les réglages au moment de l'activer.
+- Avec de très grandes polices, l'accueil, l'en-tête du ciel et le widget n'ont plus de texte coupé.
+- Astre se repose quand le ciel est caché : la boussole s'arrête pendant que tu lis « Ce soir » ou les réglages.
+
 ## 0.4.0
 
 - La station spatiale traverse ton ciel, à sa vraie place : sa fiche te dit quand et où la regarder passer.

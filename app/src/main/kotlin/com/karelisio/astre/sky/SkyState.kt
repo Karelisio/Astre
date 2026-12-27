@@ -35,6 +35,7 @@ import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -97,11 +98,19 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
     private var trip = 0L // longueur du voyage
 
     /** Vitesse de la voûte, en radians par seconde : elle file d'autant. */
-    val spin get() = ((time.speed + vault.speed + (speed - 1) * 1000) / Cycle.SIDEREAL_DAY * 2 * PI).toFloat()
+    val spin get() = ((if (time.moving) time.speed + vault.speed else (speed - 1) * 1000.0) / Cycle.SIDEREAL_DAY * 2 * PI).toFloat()
 
     /** Poids de la Lune et des planètes, et de l'ISS : pendant un voyage où ils feraient trop de tours, ils s'effacent. */
-    val wander get() = if (abs(trip) > 20 * DAY) wandering(time.progress) else 1f
-    val orbiting get() = if (abs(trip) > 3 * 60 * MINUTE) wandering(time.progress) else 1f
+    var wander = 1f
+        private set
+    var orbiting = 1f
+        private set
+
+    /** Fait glisser l'un de ces poids vers ce que demande le voyage : relancé, dévié ou interrompu, il n'y a jamais d'éclair. */
+    private fun settle(weight: Float, limit: Double, seconds: Float): Float {
+        val away = time.moving && (abs(trip) > limit && time.progress < .7f || abs(time.speed) > limit)
+        return (weight + (if (away) -seconds else seconds) / .35f).coerceIn(0f, 1f)
+    }
 
     val now get() = clock.asLong
 
@@ -294,19 +303,19 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
 
     fun returnToNow() = travel(0)
 
-    /** `seconds` : durée ; NaN pour la mesurer au chemin que l'on verra. */
-    private fun travel(goal: Long, seconds: Float = Float.NaN) {
+    /** `seconds` : durée, allongée si la voûte devait bondir ; NaN pour la mesurer au chemin que l'on verra, de `most` tours au plus. */
+    private fun travel(goal: Long, seconds: Float = Float.NaN, most: Double = MOST) {
         speed = 1
         this.goal = goal
         val far = (goal - shift).toDouble()
         trip = goal - shift
-        val turns = abs(shortened(far - vault.lag, Cycle.SIDEREAL_DAY)) / Cycle.SIDEREAL_DAY
-        val length = if (seconds.isNaN()) 1.2f + 2 * (turns / 1.25).pow(.6).toFloat() else seconds
+        val turns = abs(shortened(far - vault.lag, Cycle.SIDEREAL_DAY, most)) / Cycle.SIDEREAL_DAY
+        val length = if (seconds.isNaN()) 1.2f + 2 * (turns / 1.25).pow(.6).toFloat() else max(seconds, 1.2f * turns.toFloat())
         time.stop(shift.toDouble(), keep = true)
         time.aim(goal.toDouble(), length)
-        vault.aim(far, length)
-        clockHand.aim(far, length)
-        season.aim(far, length)
+        vault.aim(far, length, most)
+        clockHand.aim(far, length, most)
+        season.aim(far, length, most)
         if (!animate) arrive()
         minute = epochMillis.floorDiv(60_000L)
     }
@@ -323,10 +332,8 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
 
     /** Lecture accélérée : `speed` secondes de ciel par seconde ; 1 rend la main au temps réel, là où on est. */
     fun play(speed: Int) {
-        if (time.moving) {
-            goal = shift
-            arrive()
-        }
+        // En plein voyage, le ciel freine d'abord là où son élan le porte : au plus près de l'heure atteinte, mais sans faire tourner la voûte.
+        if (time.moving) travel(shift + (time.speed * BRAKE / 2 + shortened(vault.lag + vault.speed * BRAKE / 2, Cycle.SIDEREAL_DAY, .5)).toLong(), BRAKE, .5)
         this.speed = speed
     }
 
@@ -401,15 +408,15 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
         immersion.advance(seconds, animate)
         peopled = (peopled + seconds / RISING).coerceAtMost(1f)
         pilot.advance(seconds, phone)
-        if (speed > 1) {
-            shift += ((speed - 1) * 1000.0 * seconds).toLong()
-        } else if (time.moving) {
+        if (time.moving) {
             time.advance(seconds)
             vault.advance(seconds)
             clockHand.advance(seconds)
             season.advance(seconds)
             if (time.moving) shift = time.value.toLong() else arrive()
-        }
+        } else if (speed > 1) shift += ((speed - 1) * 1000.0 * seconds).toLong()
+        wander = settle(wander, 20 * DAY, seconds)
+        orbiting = settle(orbiting, 3.0 * 60 * MINUTE, seconds)
         if (journey < 1) {
             journey = (journey + seconds / 1.2f).coerceAtMost(1f)
             val t = journey * journey * (3 - 2 * journey)
@@ -486,5 +493,8 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
 
         /** Retard du ciel sur le doigt, en secondes. */
         const val FINGER = .14f
+
+        /** Temps que met un voyage à s'arrêter quand la lecture le coupe, en secondes. */
+        const val BRAKE = .5f
     }
 }

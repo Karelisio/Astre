@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.withRotation
+import androidx.core.graphics.withSave
 import com.karelisio.astre.R
 import com.karelisio.astre.astro.Catalog
 import com.karelisio.astre.astro.LOWEST_PASS
@@ -155,7 +156,20 @@ class SkyPainter(
     private val halfCardinalText = density.text(600, 12.sp).apply { textAlign = Paint.Align.CENTER }
 
     private val bodyNames = Array(SolarBody.entries.size) { SolarBody.entries[it].label }
-    private val toLeft = BooleanArray(catalog.size)
+    /** Côté où est écrit le nom d'une étoile : rang dans [SideX] et [SideY], négatif quand il s'efface pour en changer. */
+    private val sides = IntArray(catalog.size)
+
+    /** Noms qu'aucun côté ne sauve d'un trait : le trait s'ouvre alors sous eux, de 0 à 1 dans [cut], par les zones [gaps] de l'image d'avant. */
+    private val struck = BooleanArray(catalog.size)
+    private val cut = FloatArray(catalog.size)
+    private val gaps = FloatArray(4 * 8)
+    private var gapCount = 0
+
+    /** Longueur de traits sous le nom, du côté que [freeSide] vient de choisir. */
+    private var least = 0f
+    private var nameX = 0f
+    private var nameY = 0f
+    private var round = 0
     private val starWidths = FloatArray(catalog.size) // mesurées à la première apparition
     private val bodyWidths = FloatArray(bodyNames.size) { bodyText.measureText(bodyNames[it]) }
     private val constellationWidths = FloatArray(assets.constellationNames.size) { constellationText.measureText(assets.constellationNames[it]) }
@@ -185,9 +199,14 @@ class SkyPainter(
     private val bodyY = FloatArray(bodyNames.size)
     private val bodyRadius = FloatArray(bodyNames.size)
     private val bodyAlpha = FloatArray(bodyNames.size)
+
+    /** Ce qu'en laissent voir le relief et le jour, puis ce qu'il en reste pendant un long voyage ou un départ vers sa fiche : [bodyAlpha] est leur produit. */
+    private val bodyClear = FloatArray(bodyNames.size)
+    private val bodyThere = FloatArray(bodyNames.size)
     private var stationX = 0f
     private var stationY = 0f
     private var stationAlpha = 0f
+    private var stationThere = 1f
     private val ticks = FloatArray(4 * 144)
     private var lastNanos = 0L
 
@@ -268,7 +287,11 @@ class SkyPainter(
             mesh.wave.advance(seconds)
             if (image > 0) drawWave(canvas, view, image)
         }
-        drawLines(canvas, view, seconds, ghost, image)
+        canvas.withSave {
+            for (i in 0 until gapCount step 4) clipOutRect(gaps[i], gaps[i + 1], gaps[i + 2], gaps[i + 3])
+            drawLines(this, view, seconds, ghost, image)
+        }
+        gapCount = 0
         if (Layer.STATION in hidden && selected != Target.Iss) trail.pass = null
         trail.draw(canvas, view, epochMillis, seconds, ghost, animate)
         val streaks = mesh.streaks
@@ -287,6 +310,7 @@ class SkyPainter(
         drawMark(canvas, view, sky, seconds, nanos)
         shadow = if (ghost < .6f) 0f else (3 + 2 * image) * dp
         labels.begin(seconds)
+        round++
         for (i in covered.indices) covered[i]?.let { labels.reserve(it.left, it.top, it.right, it.bottom) }
         drawHorizon(canvas, view, image)
         drawLabels(canvas, view, sky, ghost)
@@ -320,7 +344,9 @@ class SkyPainter(
             if (view.project(east, north, up) && (clear > .5f || !isCovered(view.x, view.y))) {
                 bodyX[i] = view.x
                 bodyY[i] = view.y
-                bodyAlpha[i] = clear * (if (i == 0) 1f else wander) * (if (i <= moonIndex) 1f else seen) * if (i == away) left else 1f
+                bodyClear[i] = clear * if (i <= moonIndex) 1f else seen
+                bodyThere[i] = (if (i == 0) 1f else wander) * if (i == away) left else 1f
+                bodyAlpha[i] = bodyClear[i] * bodyThere[i]
             } else {
                 bodyAlpha[i] = 0f
             }
@@ -333,7 +359,8 @@ class SkyPainter(
         if (Layer.STATION in hidden && selected != Target.Iss) return false
         val (east, north, up) = sky.iss.direction
         // Sous l'horizon, l'ISS n'est nulle part.
-        stationAlpha = if (up > 0 && view.project(east, north, up)) orbiting * (if (gone == Target.Iss) left else 1f) * mesh.clearance(sky.matrix, sky.station[0], sky.station[1], sky.station[2], up) else 0f
+        stationThere = orbiting * if (gone == Target.Iss) left else 1f
+        stationAlpha = if (up > 0 && view.project(east, north, up)) stationThere * mesh.clearance(sky.matrix, sky.station[0], sky.station[1], sky.station[2], up) else 0f
         if (stationAlpha == 0f) return false
         stationX = view.x
         stationY = view.y
@@ -503,7 +530,7 @@ class SkyPainter(
                     ringPaint.strokeWidth = 4.5f * dp
                     canvas.drawCircle(bodyX[i], bodyY[i], radius + 4 * dp * image, ringPaint)
                 }
-                ringPaint.color = shade(if (red) 0xFF0000 else BodyColors[i], max(.5f * (1 - bodyAlpha[i]), image * bodyAlpha[i]))
+                ringPaint.color = shade(if (red) 0xFF0000 else BodyColors[i], max(.5f * (1 - bodyClear[i]), image * bodyClear[i]) * bodyThere[i])
                 ringPaint.strokeWidth = (1 + image) * dp
                 canvas.drawCircle(bodyX[i], bodyY[i], radius + 4 * dp * image, ringPaint)
                 continue
@@ -690,14 +717,14 @@ class SkyPainter(
         for (i in bodyNames.indices) if (bodyAlpha[i] > 0) {
             val isChosen = chosen is Target.Body && chosen.index == i
             val gap = bodyRadius[i] * (if (i == SolarBody.SATURN.ordinal) 2.4f else 1f) + (if (isChosen) MARK else if (mesh.open && i <= SolarBody.MOON.ordinal) 13 else 6) * dp
-            val alpha = placeBeside(view, catalog.size + i, bodyX[i], bodyY[i], gap, bodyWidths[i], bodyText, if (isChosen) (if (aimed) 0f else bodyAlpha[i].coerceAtLeast(.45f)) else names * bodyAlpha[i].coerceAtLeast(.45f))
+            val alpha = placeBeside(view, catalog.size + i, bodyX[i], bodyY[i], gap, bodyWidths[i], bodyText, (if (!isChosen) names else if (aimed) 0f else 1f) * bodyClear[i].coerceAtLeast(.45f)) * bodyThere[i]
             if (alpha < .01f) continue
             bodyText.ink(if (red) 0xFF0000 else if (ghost < .6f) 0xFFFFFF else BodyColors[i], alpha)
             canvas.drawText(bodyNames[i], bodyX[i] + gap, bodyY[i] + .34f * bodyText.textSize, bodyText)
         }
         if (stationAlpha > 0) {
             val gap = (if (chosen == Target.Iss) MARK else 10) * dp
-            val alpha = placeBeside(view, stationId, stationX, stationY, gap, stationWidth, bodyText, if (chosen == Target.Iss) (if (aimed) 0f else 1f) else names)
+            val alpha = placeBeside(view, stationId, stationX, stationY, gap, stationWidth, bodyText, if (chosen == Target.Iss) (if (aimed) 0f else 1f) else names) * stationThere
             bodyText.ink(if (red) 0xFF0000 else if (ghost < .6f) 0xFFFFFF else STATION, alpha)
             canvas.drawText("ISS", stationX + gap, stationY + .34f * bodyText.textSize, bodyText)
         }
@@ -752,20 +779,78 @@ class SkyPainter(
         val gap = if (marked) (MARK + markBody(magnitude)) * dp else (7 + (2.2f - magnitude).coerceAtLeast(0f) * 1.6f + mesh.zoom) * dp
         if (starWidths[i] == 0f) starWidths[i] = starText.measureText(name)
         val width = starWidths[i]
-        // Le côté sans trait de constellation, choisi quand le nom apparaît et gardé ensuite.
-        if (wanted > 0 && labels.isHidden(i)) {
-            val half = .5f * starText.textSize
-            toLeft[i] = isCrossed(sx + gap, sy - half, sx + gap + width, sy + half) && !isCrossed(sx - gap - width, sy - half, sx - gap, sy + half)
+        if (wanted > 0) {
+            if (labels.isHidden(i)) {
+                sides[i] = freeSide(view, sx, sy, gap, width, 0f)
+                besideStar(sides[i], sx, sy, gap, width)
+                struck[i] = crossing(width, 0f) > 0
+                cut[i] = 0f
+            }
+            // Un trait est venu passer dessous : s'il y a mieux, le nom s'efface et revient ailleurs. Chacun son tour, c'est assez.
+            else if (sides[i] >= 0 && (round + i) % 24 == 0) {
+                besideStar(sides[i], sx, sy, gap, width)
+                val crossed = crossing(width, 0f)
+                struck[i] = crossed > 0
+                // L'autre côté doit être meilleur même élargi : les deux ne se disputent jamais le nom.
+                if (struck[i] && freeSide(view, sx, sy, gap, width, 2 * dp, i) != sides[i] && least < crossed) sides[i] = sides[i].inv()
+            }
         }
-        val start = if (toLeft[i]) sx - gap - width else sx + gap
-        val alpha = .82f * placeBeside(view, i, if (toLeft[i]) sx - width else sx, sy, gap, width, starText, wanted)
+        val leaving = sides[i] < 0
+        besideStar(if (leaving) sides[i].inv() else sides[i], sx, sy, gap, width)
+        val half = .6f * starText.textSize
+        // Le point lui-même fait partie de la zone occupée : aucun autre nom ne le recouvre.
+        val placed = labels.place(i, min(nameX, sx - half), min(nameY - half, sy), max(nameX + width, sx + half), max(nameY + half, sy), if (leaving) 0f else wanted * edge(nameX, nameX + width, view))
+        // Un nom s'efface en douceur, mais jamais après son étoile.
+        val alpha = .82f * if (marked) placed else min(placed, seen)
         if (alpha < .01f) return
+        cut[i] += ((if (struck[i]) 1f else 0f) - cut[i]) * if (animate) .12f else 1f
+        val open = .45f * starText.textSize * cut[i] * (alpha / .5f).coerceAtMost(1f)
+        if (open > dp && gapCount < gaps.size) {
+            gaps[gapCount++] = nameX - 2 * dp
+            gaps[gapCount++] = nameY - open
+            gaps[gapCount++] = nameX + width + 2 * dp
+            gaps[gapCount++] = nameY + open
+        }
         starText.ink(if (red) 0xE00000 else 0xE9EDFF, alpha)
-        canvas.drawText(name, start, sy + .34f * starText.textSize, starText)
+        canvas.drawText(name, nameX, nameY + .34f * starText.textSize, starText)
     }
 
-    /** Un trait de constellation visible traverse-t-il ce rectangle ? */
-    private fun isCrossed(left: Float, top: Float, right: Float, bottom: Float): Boolean {
+    /** Met dans [nameX] et [nameY] le bord gauche et le milieu d'un nom écrit de ce côté de son étoile. */
+    private fun besideStar(side: Int, x: Float, y: Float, gap: Float, width: Float) {
+        val across = SideX[side]
+        val down = SideY[side]
+        // En biais, le nom se rapproche de l'étoile, dont il ne touche que le coin.
+        val away = if (across != 0 && down != 0) .7f * gap else gap
+        nameX = if (across > 0) x + away else if (across < 0) x - away - width else x - width / 2
+        nameY = y + down * (.7f * away + .5f * starText.textSize)
+    }
+
+    /** Le côté le moins traversé par les traits, parmi ceux qui sont libres et tiennent à l'écran ; à égalité, le premier. `id` : un nom déjà placé. */
+    private fun freeSide(view: Viewpoint, x: Float, y: Float, gap: Float, width: Float, margin: Float, id: Int = -1): Int {
+        val half = .6f * starText.textSize
+        var best = 0
+        least = Float.MAX_VALUE
+        for (side in SideX.indices) {
+            besideStar(side, x, y, gap, width)
+            if (edge(nameX, nameX + width, view) < .6f || !labels.isFree(nameX, nameY - half, nameX + width, nameY + half, id)) continue
+            val crossed = crossing(width, margin)
+            if (crossed < least) {
+                least = crossed
+                best = side
+            }
+            if (crossed == 0f) return side
+        }
+        return best
+    }
+
+    /** Longueur des traits de constellation visibles sous le nom posé en [nameX], [nameY], élargi de `margin` ; une étoile de la figure cachée compte bien plus. */
+    private fun crossing(width: Float, margin: Float): Float {
+        val left = nameX - margin
+        val right = nameX + width + margin
+        val top = nameY - .42f * starText.textSize - margin
+        val bottom = nameY + .42f * starText.textSize + margin
+        val hidden = 5 * dp
+        var sum = 0f
         for (c in glow.indices) {
             if (rankStrength(catalog.constellations[c].rank) == 0f && glow[c] < .1f) continue
             for (i in 4 * mesh.starts[c] until 4 * (mesh.starts[c] + mesh.visible[c]) step 4) {
@@ -773,15 +858,22 @@ class SkyPainter(
                 val y = mesh.lines[i + 1]
                 val dx = mesh.lines[i + 2] - x
                 val dy = mesh.lines[i + 3] - y
+                if (max(x, x + dx) < left - hidden || min(x, x + dx) > right + hidden || max(y, y + dy) < top - hidden || min(y, y + dy) > bottom + hidden) continue
                 // Part du trait dans la bande verticale, puis dans la bande horizontale.
-                val a = if (dx == 0f) (if (x in left..right) 0f else 2f) else min((left - x) / dx, (right - x) / dx)
+                val a = if (dx == 0f) 0f else min((left - x) / dx, (right - x) / dx)
                 val b = if (dx == 0f) 1f else max((left - x) / dx, (right - x) / dx)
-                val e = if (dy == 0f) (if (y in top..bottom) 0f else 2f) else min((top - y) / dy, (bottom - y) / dy)
+                val e = if (dy == 0f) 0f else min((top - y) / dy, (bottom - y) / dy)
                 val f = if (dy == 0f) 1f else max((top - y) / dy, (bottom - y) / dy)
-                if (max(max(a, e), 0f) <= min(min(b, f), 1f)) return true
+                val length = hypot(dx, dy)
+                // Le trait s'arrête avant ses étoiles : prolongé jusqu'à elles, il dit si le nom les couvre.
+                val start = -hidden / length
+                val from = max(a, e)
+                val to = min(b, f)
+                sum += (min(to, 1 - start) - max(from, start)).coerceAtLeast(0f) * length
+                if (from <= to && (start in from..to || 1 - start in from..to)) sum += width
             }
         }
-        return false
+        return sum
     }
 
     private fun drawConstellationNames(canvas: Canvas, view: Viewpoint, sky: Sky, rank: Int, ghost: Float) {
@@ -843,6 +935,10 @@ internal fun Catalog.separation(a: Int, b: Int): Float {
 }
 
 private const val SPRITE = 128
+
+/** Où écrire un nom autour de son étoile, du côté préféré au moins bon : à droite, à gauche, en biais, au-dessus, au-dessous. */
+private val SideX = intArrayOf(1, -1, 1, 1, -1, -1, 0, 0)
+private val SideY = intArrayOf(0, 0, -1, 1, -1, 1, -1, 1)
 
 /** Place prise par le repère de l'astre choisi autour de son disque, en dp. */
 private const val MARK = 24

@@ -41,6 +41,26 @@ fun Tonight.headline(resources: Resources, catalog: Catalog): String {
     }
 }
 
+/** La même chose de plus en plus court, pour qui manque de place. */
+internal fun Tonight.phrases(resources: Resources, catalog: Catalog): List<String> {
+    val star = outlook.star?.name(catalog)
+    val middle = when (outlook.quality) {
+        SkyQuality.CLEAR -> star?.let { outlook.reign(it, resources) }
+        SkyQuality.BREAK -> resources.getString(R.string.tonight_break, halfHour(outlook.from), halfHour(outlook.until))
+        SkyQuality.PARTLY -> resources.getString(R.string.tonight_partly)
+        else -> null
+    }
+    val short = when (outlook.quality) {
+        SkyQuality.BRIGHT -> R.string.tonight_brief_bright
+        SkyQuality.CLEAR -> R.string.tonight_brief_clear
+        SkyQuality.BREAK -> R.string.tonight_brief_break
+        SkyQuality.PARTLY -> R.string.tonight_brief_partly
+        SkyQuality.OVERCAST -> R.string.tonight_brief_overcast
+        SkyQuality.UNKNOWN -> R.string.tonight_brief_unknown
+    }
+    return listOfNotNull(headline(resources, catalog), middle, resources.getString(short))
+}
+
 /** « Jupiter domine jusqu'à 3 h ». */
 private fun Outlook.reign(star: String, resources: Resources): String {
     val late = starFrom - from > 40 * MINUTE

@@ -16,8 +16,11 @@ import android.view.ViewGroup
 import android.view.Window
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -25,7 +28,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -37,10 +43,12 @@ import androidx.datastore.preferences.core.edit
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.karelisio.astre.astro.Grenoble
+import com.karelisio.astre.astro.Orbit2024
 import com.karelisio.astre.astro.Sky
 import com.karelisio.astre.astro.SolarBody
 import com.karelisio.astre.astro.Target
 import com.karelisio.astre.astro.name
+import com.karelisio.astre.astro.nextSight
 import com.karelisio.astre.astro.vectors
 import com.karelisio.astre.data.Cities
 import com.karelisio.astre.data.City
@@ -77,6 +85,8 @@ import java.time.Instant
 import java.util.function.LongSupplier
 import kotlin.math.abs
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -85,11 +95,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import org.robolectric.annotation.Config
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
+import org.robolectric.annotation.Config
 import org.robolectric.shadows.SensorEventBuilder
 import org.robolectric.shadows.ShadowAlarmManager
 import org.robolectric.shadows.ShadowChoreographer
@@ -357,10 +367,10 @@ class SkyInteractionTest : CaptureTest() {
         assertEquals(null, state.selection)
     }
 
-    private fun Window.shoot(name: String) {
+    private fun Window.shoot(name: String, variant: Variant = Variant.DARK) {
         // Une image de plus : le ciel vient de bouger.
         idle(8)
-        decorView.captureRoboImage(File("build/captures/$name-sombre.png"))
+        decorView.captureRoboImage(File("build/captures/$name-${variant.suffix}.png"))
     }
 
     @Test
@@ -407,6 +417,69 @@ class SkyInteractionTest : CaptureTest() {
             activity.close()
             opened = null
         }
+    }
+
+    /** L'ISS, la nuit rouge et la vue caméra, saisies à mi-vol. */
+    @Test
+    @Config(qualifiers = HALF)
+    fun `l'envol vers la fiche, sous d'autres ciels`() {
+        RuntimeEnvironment.setQualifiers("+night")
+        val catalog = TestAssets.catalog
+        val betelgeuse = Target.Star(catalog.magnitude.indices.first { catalog.properName(it) == "Bételgeuse" })
+        val passing = Orbit2024.nextSight(Grenoble, Instant.parse("2024-05-14T19:00:00Z").toEpochMilli())!!.sight!!.start.epochMillis + 150_000
+        val station = SkyState(TestAssets, Grenoble, clock = LongSupplier { passing }).apply { orbit = Orbit2024 }
+        for ((name, state, target) in listOf(Triple("iss", station, Target.Iss), Triple("jupiter-144", nightSky(), Target.Body(SolarBody.JUPITER)), Triple("camera", nightSky(), betelgeuse))) {
+            val filmed = name == "camera"
+            val variant = if (target is Target.Body) Variant.RED else Variant.DARK
+            val activity = open()
+            val window = activity.get().window
+            val metrics = app.resources.displayMetrics
+            state.view.resize(metrics.widthPixels.toFloat(), metrics.heightPixels.toFloat())
+            if (filmed) state.immersion.lens = Lens(6.81f, 9.8f, 4080, 4080, 3072, 1920, 1080, 1f..10f)
+            activity.get().setContent {
+                LaunchedEffect(Unit) { state.refresh() }
+                AstreTheme(variant == Variant.RED, dynamicColor = false) {
+                    SkyContent(state, false, false, "Grenoble", {}, {}, {}, {}, camera = CameraChoice(filmed) {
+                        Canvas(Modifier.fillMaxSize()) { drawRect(Brush.verticalGradient(listOf(Color(0xFF07090F), Color(0xFF161A26), Color(0xFF4A3A2C)))) }
+                    })
+                }
+            }
+            fun frames(count: Int) = repeat(count) {
+                nanos += 16_000_000
+                state.advance(nanos, null)
+                idle(16)
+                window.drawOnce()
+            }
+            await("ciel") { target != Target.Iss || state.ephemeris.sky.iss.known && state.passes.isNotEmpty() }
+            val sky = state.ephemeris.sky
+            if (target == Target.Iss) state.pilot.look(sky.iss.azimuth.toFloat() - 8, sky.iss.altitude.toFloat() - 6)
+            else target.vectors(catalog, sky).let { state.pilot.look(sky.azimuth(it, target.index) - 8, sky.altitude(it, target.index) - 6) }
+            frames(if (filmed) 50 else 4)
+            state.select(target)
+            // Le trajet d'abord, sans laisser passer d'image.
+            runBlocking {
+                val work = launch { state.refreshCourse() }
+                while (state.course?.target != target) delay(1)
+                work.cancel()
+            }
+            frames(9)
+            window.shoot("mouvement-fiche-$name", variant)
+            activity.close()
+            opened = null
+        }
+    }
+
+    @Test
+    fun `sous un ecran pose, les capteurs se taisent`() {
+        sensors.addSensor(sensor)
+        val compass = Compass(app)
+        val activity = open()
+        val window = activity.get().window
+        activity.get().setContent { AstreTheme { SkyScreen(nightSky(), compass, AppSettings(null, false), {}) } }
+        window.tap(window.center("Ce soir"))
+        await("coupés") { !sensors.hasListener(compass) }
+        activity.get().onBackPressedDispatcher.onBackPressed()
+        await("repris") { sensors.hasListener(compass) }
     }
 
     @Test
@@ -745,11 +818,13 @@ class SkyInteractionTest : CaptureTest() {
     }
 
     @Test
+    @Config(qualifiers = HALF)
     fun `chercher une etoile, puis la viser`() {
+        RuntimeEnvironment.setQualifiers("+night")
         val state = nightSky()
         val activity = open()
         val window = activity.get().window
-        activity.get().setContent { AstreTheme { SkyScreen(state, Compass(app), AppSettings(null, false), {}) } }
+        activity.get().setContent { AstreTheme(dynamicColor = false) { SkyScreen(state, Compass(app), AppSettings(null, false), {}) } }
         app.resources.displayMetrics.run { state.view.resize(widthPixels.toFloat(), heightPixels.toFloat()) }
         window.tap(window.center("Rechercher"))
         await("panneau") { ShadowDialog.getLatestDialog()?.window?.find("Visible maintenant") != null }
@@ -760,7 +835,17 @@ class SkyInteractionTest : CaptureTest() {
         await("rien") { sheet.find("Rien de ce nom dans le ciel") != null }
         type("betelgeuze")
         await("résultat") { sheet.find("Bételgeuse") != null }
+        // Déjà à l'écran, l'étoile trouvée part du ciel, sous le panneau qui se referme.
+        val betelgeuse = TestAssets.catalog.magnitude.indices.first { TestAssets.catalog.properName(it) == "Bételgeuse" }
+        state.pilot.look(state.ephemeris.sky.azimuth(TestAssets.catalog.directions, betelgeuse) - 8, state.ephemeris.sky.altitude(TestAssets.catalog.directions, betelgeuse) - 6)
+        idle(100)
+        window.drawOnce()
         sheet.find("Bételgeuse")!!.config[SemanticsActions.OnClick].action!!.invoke()
+        repeat(9) {
+            idle(16)
+            window.drawOnce()
+        }
+        window.shoot("mouvement-fiche-recherche")
         await("fiche") { window.find("Me guider") != null }
         assertEquals("Bételgeuse", state.selection?.name(TestAssets.catalog))
         window.find("Me guider")!!.config[SemanticsActions.OnClick].action!!.invoke()

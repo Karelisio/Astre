@@ -64,6 +64,9 @@ internal fun swap(up: Boolean = true): ContentTransform {
     )
 }
 
+/** De 0 à 1, départ et arrivée en douceur ; borné. */
+internal fun eased(x: Float) = x.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
+
 private val Digit = Regex("\\d|\\D+")
 
 /** Une ligne dont les chiffres roulent quand ils changent, vers le haut s'ils grandissent. */

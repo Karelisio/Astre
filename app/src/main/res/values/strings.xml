@@ -133,6 +133,12 @@
     <string name="tonight_bright">Nuit trop claire pour les étoiles</string>
     <string name="tonight_midnight_sun">Le Soleil ne se couche pas</string>
     <string name="tonight_midnight_sun_text">Il descend à %1$d° de l\'horizon vers %2$s, puis remonte. Les étoiles attendront.</string>
+    <string name="tonight_brief_bright">Nuit très claire</string>
+    <string name="tonight_brief_clear">Belle nuit</string>
+    <string name="tonight_brief_break">Une éclaircie</string>
+    <string name="tonight_brief_partly">Nuages et trous</string>
+    <string name="tonight_brief_overcast">Ciel couvert</string>
+    <string name="tonight_brief_unknown">Lève la tête</string>
     <string name="tonight_star_all">%1$s domine toute la nuit</string>
     <string name="tonight_star_until">%1$s domine jusqu\'à %2$s</string>
     <string name="tonight_star_from">%1$s domine à partir de %2$s</string>

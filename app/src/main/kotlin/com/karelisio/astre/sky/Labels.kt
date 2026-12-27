@@ -54,8 +54,10 @@ class Labels(count: Int, private val margin: Float, private val animate: Boolean
         return -1
     }
 
-    private fun isFree(left: Float, top: Float, right: Float, bottom: Float): Boolean {
+    /** Rien n'est-il encore placé dans cette zone ? `id` : nom à ne pas compter. */
+    fun isFree(left: Float, top: Float, right: Float, bottom: Float, id: Int = -2): Boolean {
         for (i in 0 until size step 4) {
+            if (owners[i / 4] == id) continue
             if (left < boxes[i + 2] && right > boxes[i] && top < boxes[i + 3] && bottom > boxes[i + 1]) return false
         }
         return true

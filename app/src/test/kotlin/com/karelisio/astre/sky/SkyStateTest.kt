@@ -7,6 +7,7 @@ import com.karelisio.astre.astro.SolarBody
 import com.karelisio.astre.astro.Target
 import java.time.Instant
 import java.util.function.LongSupplier
+import kotlin.math.IEEErem
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -51,6 +52,37 @@ class SkyStateTest : CaptureTest() {
                 last = state.shift
             }
             assertEquals(0L, state.shift)
+        }
+    }
+
+    /** Coupé en route par le bouton, le doigt ou la lecture : la voûte, les astres errants et le temps enchaînent sans saut. */
+    @Test
+    fun `un long voyage interrompu ne fait pas sauter le ciel`() {
+        val day = 86_400_000 / 1.00273790935
+        run(.1f)
+        for (part in listOf(.3f, .8f)) for ((name, cut) in listOf<Pair<String, () -> Unit>>("maintenant" to state::returnToNow, "doigt" to { state.seek(now + 5 * HOUR) }, "lecture" to { state.play(600) })) {
+            state.travelTo(now + 60 * 24 * HOUR)
+            var sky = state.skyMillis
+            var step = Double.NaN
+            var wander = state.wander
+            fun follow() {
+                // Le plus court écart, en tours.
+                val next = (state.skyMillis - sky).toDouble().IEEErem(day) / day
+                assertTrue("$name à $part : $next tour en une image", abs(next) < .02)
+                if (!step.isNaN()) assertTrue("$name à $part : de $step à $next", abs(next - step) < .004)
+                assertEquals("$name à $part", wander, state.wander, .04f)
+                sky = state.skyMillis
+                step = next
+                wander = state.wander
+            }
+            run(3.2f * part) { follow() }
+            if (part < .5f) assertEquals(0f, state.wander, 0f)
+            cut()
+            run(4f) { follow() }
+            assertEquals(1f, state.wander, 0f)
+            assertEquals("$name à $part", state.epochMillis, state.skyMillis)
+            state.returnToNow()
+            run(4f)
         }
     }
 

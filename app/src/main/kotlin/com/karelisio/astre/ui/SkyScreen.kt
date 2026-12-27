@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -165,10 +166,6 @@ internal fun SkyScreen(
     val view = LocalView.current
     // Avant la première image, sinon le bouton de suivi apparaîtrait un instant.
     val canFollow = remember(state, compass) { compass.available.also { if (it) state.pilot.follow() } }
-    LifecycleStartEffect(compass) {
-        compass.start()
-        onStopOrDispose { compass.stop() }
-    }
     LaunchedEffect(compass, state.place) { compass.setPlace(state.place) }
     LaunchedEffect(state, compass, settings.follow, settings.drag) {
         compass.pace = settings.follow.pace
@@ -198,6 +195,12 @@ internal fun SkyScreen(
     val pages = Cover.entries.map { cover -> remember { MutableTransitionState(cover in covers) }.apply { targetState = cover in covers } }
     fun close(cover: Cover) {
         covers = covers - cover
+    }
+    // Sous un écran posé, le ciel ne se dessine plus et n'a plus besoin des capteurs.
+    val buried by remember { derivedStateOf { pages.any { it.isIdle && it.currentState } } }
+    LifecycleStartEffect(compass, buried) {
+        if (!buried) compass.start()
+        onStopOrDispose { compass.stop() }
     }
     var camera by remember { mutableStateOf(false) }
     var trouble by remember { mutableStateOf<CameraTrouble?>(null) }
@@ -249,7 +252,7 @@ internal fun SkyScreen(
     SkyContent(
         state, canFollow = canFollow, needsCalibration = compass.needsCalibration, placeName = spot?.name,
         onPlace = { choosingPlace = true }, onDate = { choosingDate = true }, onRedNight = { save { setRedNight(it) } }, onSearch = { searching = true },
-        onTonight = { covers = listOf(Cover.TONIGHT) }, hidden = { pages.any { it.isIdle && it.currentState } },
+        onTonight = { covers = listOf(Cover.TONIGHT) }, hidden = { buried },
         camera = CameraChoice(
             filming, hint = !settings.aligned, onChange = { if (it) askCamera() else camera = false }, onAligned = { save { setAligned() } },
             image = {
@@ -431,18 +434,8 @@ internal fun SkyContent(
             val target = state.selection
             if (state.guiding && target != null) GuideSight(state, Modifier.fillMaxSize())
             val back = predictiveBack(state.guiding, state::stopGuiding)
-            PredictiveBackHandler(camera.on && target == null) { events ->
-                val immersion = state.immersion
-                try {
-                    events.collect { immersion.retreat = it.progress }
-                    camera.onChange(false)
-                    // La vue caméra se referme en moins d'une seconde ; au-delà, elle a été rouverte.
-                    withTimeoutOrNull(1500) { snapshotFlow { immersion.amount }.first { it == 0f } } ?: return@PredictiveBackHandler
-                    immersion.retreat = 0f
-                } finally {
-                    withContext(NonCancellable) { animate(immersion.retreat, 0f) { value, _ -> immersion.retreat = value } }
-                }
-            }
+            val retreat = predictiveBack(camera.on && target == null) { camera.onChange(false) }
+            LaunchedEffect(state, retreat) { snapshotFlow { retreat.value }.collect { state.immersion.retreat = it } }
             // Rendre la vue au téléphone ou, quand il la tient, oublier le recalage.
             val side: @Composable () -> Unit = {
                 FollowButton(state, canFollow)
@@ -637,7 +630,16 @@ private fun Header(state: SkyState, constellation: String, showTime: Boolean) {
         AnimatedContent(aim.direction, transitionSpec = { swap }) {
             Text(it, color = ink, style = MaterialTheme.typography.headlineLargeEmphasized.copy(shadow = shadow))
         }
-        Rolling(stringResource(if (aim.altitude < 0) R.string.aim_below else R.string.aim_altitude, abs(aim.altitude)) + " · " + constellation, small, ink.copy(alpha = .8f))
+        // Seul le nombre roule ; la suite passe à la ligne si la police est grande.
+        val height = stringResource(if (aim.altitude < 0) R.string.aim_below else R.string.aim_altitude, abs(aim.altitude))
+        val cut = height.indexOf(' ')
+        FlowRow {
+            Row {
+                Rolling(height.take(cut), small, ink.copy(alpha = .8f))
+                Text(height.drop(cut) + " · ", color = ink.copy(alpha = .8f), style = small)
+            }
+            Text(constellation, color = ink.copy(alpha = .8f), style = small)
+        }
     }
     // L'arc replié, un ciel décalé dit encore son heure.
     if (showTime) {

@@ -128,6 +128,3 @@ internal class Wave {
         fun crest(ahead: Float, width: Float) = exp(-(ahead / (if (ahead > 0) .55f else 1.3f) / width).let { it * it })
     }
 }
-
-/** Poids d'un astre errant pendant un trop long voyage, `progress` de 0 à 1 : il s'efface au départ et revient à l'arrivée. */
-internal fun wandering(progress: Float) = ((abs(2 * progress - 1) - .45f) / .4f).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }

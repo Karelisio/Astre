@@ -1,5 +1,8 @@
 package com.karelisio.astre
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import com.karelisio.astre.astro.Grenoble
 import com.karelisio.astre.astro.Place
 import com.karelisio.astre.astro.SolarBody
@@ -91,6 +94,20 @@ class SkyScreenTest : CaptureTest() {
 
     @Test
     fun `soleil de minuit`() = capture("ciel-soleil-de-minuit", sky("2027-06-21T21:30:00Z", 340f, 15f, 80f, place = Place(69.65, 18.96)), place = "Tromsø")
+
+    /** Le plus long nom, dans la plus grande police, sur un petit écran : rien ne doit être coupé. */
+    @Test
+    fun `grande police, petit ecran`() {
+        RuntimeEnvironment.setQualifiers("w360dp-h780dp")
+        val state = sky("2027-05-01T21:00:00Z", 180f, 45f, 60f)
+        val sky = state.ephemeris.sky
+        val figure = TestAssets.catalog.constellations.indexOfFirst { it.name == "Chevelure de Bérénice" }
+        state.pilot.look(sky.azimuth(TestAssets.catalog.centers, figure), sky.altitude(TestAssets.catalog.centers, figure))
+        state.updateAim()
+        captureVariants("ciel-police-2", Variant.DARK) {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) { SkyContent(state, true, false, "Grenoble", {}, {}, {}, {}) }
+        }
+    }
 
     @Test
     fun paysage() {

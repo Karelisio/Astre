@@ -67,12 +67,15 @@ internal class Glide {
 }
 
 /** Au plus tant de tours visibles : au-delà, le ciel ne serait plus que du bruit. */
-private const val MOST = 1.25
+internal const val MOST = 1.25
 
-/** Ce qu'il reste à parcourir d'un long chemin, en sautant les tours entiers : même sens, même arrivée, un tour et quart au plus. */
-internal fun shortened(way: Double, period: Double): Double {
+/**
+ * Ce qu'il reste à parcourir d'un long chemin, en sautant les tours entiers : même arrivée, `most` tours au plus. Dans le même sens dès
+ * que `most` vaut un tour ; un demi donne le plus court chemin.
+ */
+internal fun shortened(way: Double, period: Double, most: Double = MOST): Double {
     val turns = abs(way) / period
-    return if (turns <= MOST) way else way - (floor(turns - (MOST - 1)) * period).withSign(way)
+    return if (turns <= most) way else way - (floor(turns - (most - 1)) * period).withSign(way)
 }
 
 /**
@@ -88,8 +91,8 @@ internal class Cycle(private val period: Double) {
     val speed get() = glide.speed
 
     /** `way` : le chemin du voyage. Rend celui que l'on verra. */
-    fun aim(way: Double, seconds: Float): Double {
-        val seen = shortened(way - lag, period)
+    fun aim(way: Double, seconds: Float, most: Double = MOST): Double {
+        val seen = shortened(way - lag, period, most)
         skipped = way - lag - seen
         glide.aim(lag - (way - seen), seconds)
         return seen

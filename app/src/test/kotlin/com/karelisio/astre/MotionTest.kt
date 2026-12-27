@@ -129,6 +129,10 @@ class MotionTest : CaptureTest() {
         captureVariants("mouvement-trace-camera", Variant.DARK) { Film(1.4f) { still(sky(180f, 44f, 70f, camera = true)) } }
     }
 
+    /** Posés du côté le plus libre, les noms ne sont barrés par aucun trait : au besoin, il s'interrompt. */
+    @Test
+    fun `les noms degages`() = captureVariants("mouvement-noms", Variant.DARK, Variant.LARGE) { Film(3f) { still(sky(181f, 41f, 30f)) } }
+
     /** Glisse vers Jupiter à vitesse constante, puis s'arrête dessus. */
     private fun hunt(from: Float, camera: Boolean = false): Pair<SkyState, (Float) -> Unit> {
         val state = sky(180f, 30f, 70f, camera = camera)

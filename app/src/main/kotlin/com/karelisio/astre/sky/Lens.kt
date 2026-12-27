@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlin.math.atan
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.tan
 
@@ -80,7 +81,9 @@ class Immersion(private val view: Viewpoint) {
         if (lens != null) last = lens
         val step = if (animate) seconds / .7f else 1f
         progress = (if (lens == null) progress - step else progress + step).coerceIn(0f, 1f)
-        amount = progress * progress * (3 - 2 * progress) * (1 - .4f * retreat)
+        val wanted = progress * progress * (3 - 2 * progress) * (1 - .4f * retreat)
+        // En partant, la vue ne revient pas en avant quand le geste est relâché.
+        amount = if (lens == null) min(amount, wanted) else wanted
         view.bend = 1 - amount
         view.field = ownField.pow(1 - amount) * last!!.field(view.width, view.height, zoom).pow(amount)
     }

@@ -4,6 +4,8 @@ Une carte du ciel en temps réel pour Android 13 et plus, sans compte. Tout marc
 
 L'appli montre le ciel du lieu choisi, orienté par le téléphone ou au doigt. L'arc du bas fait voyager dans la nuit : on glisse l'étoile, on lance la lecture accélérée ou on choisit une date. La nuit rouge préserve la vue dans le noir. Toucher un astre, ou le chercher, ouvre sa fiche ; « Me guider » y mène.
 
+Tout bouge avec le ciel : la constellation visée se trace, les étoiles filent pendant un voyage dans le temps, l'astre touché s'envole vers sa fiche, une onde salue l'astre trouvé, et de courtes vibrations accompagnent les gestes. Ces vibrations se coupent dans les réglages ; les mouvements suivent le réglage d'Android qui réduit les animations.
+
 « Ce soir » déroule la nuit, du coucher au lever du Soleil : astres à voir et à quelle heure, passages de l'ISS, Lune, étoiles filantes, nuages. Une alerte, à activer là, prévient dix minutes avant un passage de l'ISS si le ciel s'annonce dégagé.
 
 La vue caméra pose étoiles, constellations et planètes sur l'image réelle ; un doigt recale le ciel si la boussole se trompe. L'image ne quitte jamais l'écran : rien n'est enregistré ni envoyé. Le widget « Ce soir » montre la Lune, ce que vaut la nuit, ou toute la nuit heure par heure selon sa taille.
@@ -38,7 +40,7 @@ Les réglages choisissent ce que montre le ciel et comment il réagit, et réuni
 1. Sur le téléphone, ouvre la page Releases du dépôt et télécharge `Astre-vX.Y.Z.apk`.
 2. Ouvre le fichier et autorise l'installation depuis cette source quand Android le demande.
 
-Les versions suivantes s'installent depuis l'appli, à partir de la 0.4.0.
+Les versions suivantes s'installent depuis l'appli.
 
 ### Sur un Honor ou un Huawei
 
@@ -76,6 +78,9 @@ Pour publier, change `VERSION` et ajoute la section correspondante dans `CHANGEL
 - **L'arc montre une nuit à la fois**, du coucher au lever du Soleil ; le jour est serré aux deux bouts. Dès le lever, il passe à la nuit suivante. Sans coucher ni lever, près des pôles, il va de midi à midi.
 - **Un voyage dans le temps ne montre jamais plus d'un tour et quart de ciel**, en trois secondes environ : des mois en feraient des dizaines, un stroboscope. L'heure et la date d'arrivée sont exactes. Au-delà de vingt jours, la Lune et les planètes s'effacent en route.
 - **Le filé d'étoiles a la longueur d'une pose d'un dixième de seconde** : il suit la vraie vitesse du ciel, et disparaît avec elle.
+- **Un voyage interrompu freine avant de changer de cap** : la lecture accélérée ne part qu'une demi-seconde après, sans que le ciel saute.
+- **Un nom d'étoile se place du côté le moins traversé par les traits**, parmi huit. S'il en existe un meilleur en cours de route, il s'efface et revient ailleurs plutôt que de glisser. Si aucun côté n'est libre, le trait s'interrompt sous le nom.
+- **La boussole s'arrête quand une page couvre le ciel** (« Ce soir », réglages, « À propos »), mais pas sous une fiche, qui le laisse voir.
 - **En nuit rouge, les barres système sont cachées**, car Android ne permet pas de les teinter ; un glissement depuis le bord les rappelle. Le clavier garde ses couleurs.
 - **L'invitation à étalonner la boussole s'efface au bout de 20 secondes**, car certaines boussoles restent imprécises.
 - **Écran de démarrage du système**, sans la bibliothèque core-splashscreen, inutile à partir d'Android 13. Android le montre avant que l'appli puisse lire ses réglages : elle lui confie d'avance le thème du prochain lancement, noir et rouge en nuit rouge. Au pire, juste après une installation, il est bleu nuit, jamais clair.
@@ -103,7 +108,7 @@ Pour publier, change `VERSION` et ajoute la section correspondante dans `CHANGEL
 - **Sur l'image de l'appareil photo, le ciel prend la même projection qu'un objectif** (rectiligne) ; dessiné seul, il est stéréographique, plus naturel en grand champ. Le champ vient des caractéristiques annoncées par le téléphone : la distorsion de l'objectif n'est pas corrigée.
 - **Le recalage au doigt vaut pour tout le suivi**, avec ou sans image, car l'erreur vient de la boussole. Il s'oublie à la fermeture de l'appli.
 - **La vue caméra demande une boussole** : sans elle, le bouton n'apparaît pas.
-- **Le widget se refait une fois par heure au plus, sans réveiller le téléphone**, et dès que l'appli change ce qu'il montre : son repère « maintenant » peut retarder. Il garde la police du système.
+- **Le widget se refait une fois par heure au plus, sans réveiller le téléphone**, et dès que l'appli change ce qu'il montre : son repère « maintenant » peut retarder. Il garde la police du système, et choisit la plus longue phrase qui tient dans sa place.
 - **L'accueil ne revient pas** une fois passé, terminé ou arrivé à sa dernière page. Il est aussi considéré comme vu si un lieu est déjà enregistré, et laisse la place à une notification ou au widget. On le revoit depuis les réglages.
 - **Couper une couche ne cache pas l'astre choisi** : son nom et ses traits restent, sinon le guidage mènerait à rien.
 - **Le compteur ne compte que les images vraiment dessinées**, sur une demi-seconde.

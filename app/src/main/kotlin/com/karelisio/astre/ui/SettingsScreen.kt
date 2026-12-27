@@ -279,7 +279,8 @@ internal fun SkySample(assets: SkyAssets, hidden: Set<Layer>, animate: Boolean, 
         while (true) withFrameNanos(onFrame)
     }
     Canvas(modifier) {
-        val painter = brush
+        // Celui d'un autre thème éblouirait le temps que le nouveau soit prêt.
+        val painter = brush?.takeIf { it.fits(density, red, animate) }
         val (ephemeris, pass) = sample.takeIf { painter != null } ?: return@Canvas drawRect(if (red) Color.Black else Color(0xFF0B1230))
         if (painter == null) return@Canvas
         view.resize(size.width, size.height)

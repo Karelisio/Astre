@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -51,9 +52,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
@@ -170,17 +174,28 @@ internal fun WelcomePages(
                     if (wide) Row(Modifier.fillMaxSize().padding(horizontal = 32.dp), Arrangement.spacedBy(32.dp), Alignment.CenterVertically) {
                         art(Modifier.size(this@BoxWithConstraints.maxHeight * .46f))
                         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { Words(access, accesses, spot, locating, TextAlign.Start, Modifier.drift(-.12f)) }
-                    } else Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp), Arrangement.Center, Alignment.CenterHorizontally,
-                    ) {
-                        art(Modifier.padding(vertical = 20.dp).size(minOf(this@BoxWithConstraints.maxWidth * .74f, this@BoxWithConstraints.maxHeight * .36f, (this@BoxWithConstraints.maxHeight - 430.dp * LocalDensity.current.fontScale).coerceAtLeast(130.dp))))
-                        Words(access, accesses, spot, locating, TextAlign.Center, Modifier.reported(page).drift(-.12f))
+                    } else {
+                        val scroll = rememberScrollState()
+                        // Sur un petit écran en grande police, l'image cède sa place aux mots.
+                        val room = (this@BoxWithConstraints.maxHeight - 430.dp * LocalDensity.current.fontScale).coerceAtLeast(80.dp)
+                        Column(
+                            Modifier.fillMaxSize().moreBelow(scroll).verticalScroll(scroll).padding(horizontal = 28.dp), Arrangement.Center, Alignment.CenterHorizontally,
+                        ) {
+                            art(Modifier.padding(vertical = if (room < 130.dp) 10.dp else 20.dp).size(minOf(this@BoxWithConstraints.maxWidth * .74f, this@BoxWithConstraints.maxHeight * .36f, room)))
+                            Words(access, accesses, spot, locating, TextAlign.Center, Modifier.reported(page).drift(-.12f))
+                        }
                     }
                 }
                 Actions(pager.targetPage, accesses, spot, locating, wide, onAsk, onPlace, ::next, onDone)
             }
         }
     }
+}
+
+/** S'il reste du texte plus bas, il s'estompe avant les boutons : on devine qu'il défile. */
+private fun Modifier.moreBelow(scroll: ScrollState) = graphicsLayer { compositingStrategy = if (scroll.canScrollForward) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.drawWithContent {
+    drawContent()
+    if (scroll.canScrollForward) drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), size.height - 44.dp.toPx(), size.height), blendMode = BlendMode.DstIn)
 }
 
 /** Pour le lieu, une ville choisie vaut une autorisation. */
@@ -219,7 +234,7 @@ private fun Words(access: Access?, accesses: Accesses, spot: String?, locating: 
 private fun Actions(page: Int, accesses: Accesses, spot: String?, locating: Locating, wide: Boolean, onAsk: (Access) -> Unit, onPlace: () -> Unit, onNext: () -> Unit, onDone: () -> Unit) {
     val access = Access.entries.getOrNull(page - 1)
     val settled = access == null || isSettled(access, accesses, spot)
-    AnimatedContent(Triple(access, settled, access in accesses.blocked), Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp), { fadeIn() togetherWith fadeOut() }, Alignment.BottomCenter) { (access, settled, blocked) ->
+    AnimatedContent(Triple(access, settled, access in accesses.blocked), Modifier.padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 12.dp), { fadeIn() togetherWith fadeOut() }, Alignment.BottomCenter) { (access, settled, blocked) ->
         val main: @Composable (Modifier) -> Unit = {
             Button(
                 { if (settled) onNext() else if (access != Access.PLACE || locating != Locating.SEARCHING) onAsk(access!!) }, ButtonDefaults.shapes(), it.heightIn(min = 56.dp),
@@ -330,7 +345,7 @@ private fun FillingSky(risen: () -> Float, modifier: Modifier) {
         val shown = risen()
         for ((x, y, late, bright) in stars) twinkle(red, Offset((-.2f + 1.4f * x) * s, (-.1f + 1.1f * y) * s), (.5f + 1.5f * bright * bright).dp.toPx(), appearing(shown, late))
         val line = if (red) Color(0xFFB00000) else Color(0xFFA9BCF5)
-        val sky = Dipper.map { Offset((.03f + .92f * it.x) * s, (.06f + .92f * it.y) * s) }
+        val sky = Dipper.map { Offset(.92f * it.x * s, (.06f + .92f * it.y) * s) }
         val pole = sky[7]
         val dipper = sky.take(7)
         val order = listOf(0, 1, 2, 3, 4, 5, 6, 3)
@@ -352,7 +367,7 @@ private fun FillingSky(risen: () -> Float, modifier: Modifier) {
         // Un repère à chaque longueur : on les compte jusqu'à cinq.
         for (i in 1..4) if (toPole > i / 5f) drawCircle(gold, 2.6.dp.toPx(), from + (pole - from) * (i / 5f))
         val glow = ((toPole - .7f) / .3f).coerceIn(0f, 1f)
-        halo(gold, pole, .24f * s * glow.coerceAtLeast(.01f), .55f * glow)
+        halo(gold, pole, .22f * s * glow.coerceAtLeast(.01f), .55f * glow)
         drawPath(sparkle(pole, .105f * s * glow), if (red) Color.Red else Color(0xFFFFF0C2))
     }
 }

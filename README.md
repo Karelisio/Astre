@@ -34,7 +34,7 @@ Pour l'instant, l'appli contient son socle : thème, icône et un accueil provis
 
 ## Build local
 
-Il faut un JDK 17 ou plus récent et le SDK Android 37, indiqué dans `local.properties` (`sdk.dir=…`).
+Il faut un JDK 17 ou plus récent et le SDK Android 37.1, indiqué dans `local.properties` (`sdk.dir=…`).
 
 ```sh
 ./gradlew testDebugUnitTest lintDebug assembleRelease
@@ -51,7 +51,6 @@ Pour publier, change `VERSION` et ajoute la section correspondante dans `CHANGEL
 - **Le ciel n'utilise pas les couleurs dynamiques.** Elles s'appliquent aux composants Material ; le bleu nuit et l'or font l'identité d'Astre.
 - **L'accueil montre un vrai ciel.** Véga est posée sur le cercle qu'elle décrit autour du pôle céleste, avec le Cygne, le Dragon ou la Petite Ourse à leur place.
 - **Écran de démarrage du système**, sans la bibliothèque core-splashscreen, inutile à partir d'Android 13.
-- **Compose 1.12.1** (BOM 2026.09.00) : la version 1.13 demande le SDK 37.1. Material 3 est fixé à 1.5.0.
 - **Captures sur Android 15 simulé** (SDK 35) : les SDK suivants demandent le JDK 21, et la CI utilise le 17.
 
 ## Sources et licences

@@ -279,8 +279,8 @@ class SkyPainter(
         val lit = locateStation(view, sky, epochMillis)
         if (lit) {
             val shine = dp * (17 - 2.2f * sky.iss.magnitude) * (1 + .1f * mesh.zoom)
-            mesh.add(stationX, stationY, shine, if (red) 0xFF0000 else STATION, 1f)
-            mesh.add(stationX, stationY, 2.4f * shine, if (red) 0xFF0000 else STATION, .35f)
+            mesh.add(stationX, stationY, shine, if (red) 0xFF0000 else STATION, stationThere)
+            mesh.add(stationX, stationY, 2.4f * shine, if (red) 0xFF0000 else STATION, .35f * stationThere)
         }
         if (image < 1) drawBackground(canvas, view, ephemeris, image)
         if (mesh.wave.running) {
@@ -826,13 +826,15 @@ class SkyPainter(
     }
 
     /** Le côté le moins traversé par les traits, parmi ceux qui sont libres et tiennent à l'écran ; à égalité, le premier. `id` : un nom déjà placé. */
-    private fun freeSide(view: Viewpoint, x: Float, y: Float, gap: Float, width: Float, margin: Float, id: Int = -1): Int {
-        val half = .6f * starText.textSize
+    private fun freeSide(view: Viewpoint, x: Float, y: Float, gap: Float, width: Float, margin: Float, id: Int = -2): Int {
+        // Un nom encore caché doit tenir avec la marge que Labels lui demande, sinon il choisirait un côté où il n'apparaît jamais.
+        val spare = if (id < 0) labels.margin else 0f
+        val half = .6f * starText.textSize + spare
         var best = 0
         least = Float.MAX_VALUE
         for (side in SideX.indices) {
             besideStar(side, x, y, gap, width)
-            if (edge(nameX, nameX + width, view) < .6f || !labels.isFree(nameX, nameY - half, nameX + width, nameY + half, id)) continue
+            if (edge(nameX, nameX + width, view) < .6f || !labels.isFree(nameX - spare, nameY - half, nameX + width + spare, nameY + half, id)) continue
             val crossed = crossing(width, margin)
             if (crossed < least) {
                 least = crossed

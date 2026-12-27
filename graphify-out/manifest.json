@@ -204,9 +204,9 @@
     "semantic_hash": ""
   },
   "app/src/main/kotlin/com/karelisio/astre/sky/Labels.kt": {
-    "mtime": 1798361622.626665,
-    "seen": 1798362421.8893657,
-    "ast_hash": "a3fe2d770648c11b5a33e8486de77761",
+    "mtime": 1798362904.262502,
+    "seen": 1798363115.0443506,
+    "ast_hash": "70c3e047916b55816fa793afcbdf78e0",
     "semantic_hash": ""
   },
   "app/src/main/kotlin/com/karelisio/astre/sky/OrientationFilter.kt": {
@@ -240,9 +240,9 @@
     "semantic_hash": ""
   },
   "app/src/main/kotlin/com/karelisio/astre/sky/SkyPainter.kt": {
-    "mtime": 1798362398.3343906,
-    "seen": 1798362421.889375,
-    "ast_hash": "a9b658c722d7e6e45e88dcd33828e699",
+    "mtime": 1798362904.2631948,
+    "seen": 1798363115.0443645,
+    "ast_hash": "39af4dc3e66f1eec7cf178d8ecdf670d",
     "semantic_hash": ""
   },
   "app/src/main/kotlin/com/karelisio/astre/sky/SkyShader.kt": {
@@ -252,9 +252,9 @@
     "semantic_hash": ""
   },
   "app/src/main/kotlin/com/karelisio/astre/sky/SkyState.kt": {
-    "mtime": 1798361590.6698592,
-    "seen": 1798362421.8893769,
-    "ast_hash": "f479ebbd09337ddf3a3cb67c5708b137",
+    "mtime": 1798362904.263734,
+    "seen": 1798363115.0443673,
+    "ast_hash": "644ff6ddaaccfe097e8300beb4b20422",
     "semantic_hash": ""
   },
   "app/src/main/kotlin/com/karelisio/astre/sky/Viewpoint.kt": {
@@ -270,9 +270,9 @@
     "semantic_hash": ""
   },
   "app/src/main/kotlin/com/karelisio/astre/ui/SkyScreen.kt": {
-    "mtime": 1798361906.534645,
-    "seen": 1798362421.8894005,
-    "ast_hash": "7a159cdbf934194ecd3f1c971d6246b9",
+    "mtime": 1798362904.2641928,
+    "seen": 1798363115.0444043,
+    "ast_hash": "e3b94f1c98ce10cdab780bceb3be7346",
     "semantic_hash": ""
   },
   "app/src/test/kotlin/com/karelisio/astre/SkyInteractionTest.kt": {
@@ -885,6 +885,12 @@
     "mtime": 1798359772.0796347,
     "seen": 1798360824.9023933,
     "ast_hash": "42861972ac1caf5c3ab2d00aa112f342",
+    "semantic_hash": ""
+  },
+  "app/src/test/kotlin/com/karelisio/astre/sky/LabelsTest.kt": {
+    "mtime": 1798362912.6119807,
+    "seen": 1798363115.0444722,
+    "ast_hash": "6298aa870a7e2ff1483a50fed8809c2a",
     "semantic_hash": ""
   }
 }

@@ -6,7 +6,7 @@ import kotlin.math.exp
  * Noms sans chevauchement. À chaque image, [place] les reçoit du plus important au moins important ; un nom qui en gêne un
  * autre s'efface en douceur. Un nom déjà affiché garde sa place un peu plus longtemps, ce qui évite les clignotements.
  */
-class Labels(count: Int, private val margin: Float, private val animate: Boolean) {
+class Labels(count: Int, val margin: Float, private val animate: Boolean) {
     private val shown = FloatArray(count)
     private val lastFrame = IntArray(count) { -2 }
     private val boxes = FloatArray(4 * 160)
@@ -54,7 +54,7 @@ class Labels(count: Int, private val margin: Float, private val animate: Boolean
         return -1
     }
 
-    /** Rien n'est-il encore placé dans cette zone ? `id` : nom à ne pas compter. */
+    /** Rien n'est-il encore placé dans cette zone ? `id` : nom à ne pas compter ; -2 pour tout compter, zones de l'habillage comprises. */
     fun isFree(left: Float, top: Float, right: Float, bottom: Float, id: Int = -2): Boolean {
         for (i in 0 until size step 4) {
             if (owners[i / 4] == id) continue

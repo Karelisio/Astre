@@ -3,6 +3,7 @@ package com.karelisio.astre.sky
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -101,7 +102,7 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
     val spin get() = ((if (time.moving) time.speed + vault.speed else (speed - 1) * 1000.0) / Cycle.SIDEREAL_DAY * 2 * PI).toFloat()
 
     /** Poids de la Lune et des planètes, et de l'ISS : pendant un voyage où ils feraient trop de tours, ils s'effacent. */
-    var wander = 1f
+    var wander by mutableFloatStateOf(1f)
         private set
     var orbiting = 1f
         private set
@@ -377,7 +378,7 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
             // Au plus un calcul par image ; sinon toutes les 5 secondes, le temps que les planètes bougent.
             delay(16)
             withTimeoutOrNull(5000) {
-                snapshotFlow { this@SkyState.shift != shift || shownPlace != seen || this@SkyState.place != place || this@SkyState.holding != holding || this@SkyState.orbit !== orbit }.first { it }
+                snapshotFlow { this@SkyState.shift != shift || shownPlace != seen || this@SkyState.place != place || this@SkyState.holding != holding || this@SkyState.orbit !== orbit || this@SkyState.wander != wander }.first { it }
             }
         }
     }

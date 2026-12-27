@@ -23,6 +23,9 @@ class Compass(context: Context) : SensorEventListener {
         private set
 
     private val filter = OrientationFilter()
+
+    /** Voir [OrientationFilter.pace]. */
+    var pace by filter::pace
     private val measure = FloatArray(4)
     private val screen = FloatArray(4)
     private val declination = floatArrayOf(0f, 0f, 0f, 1f)

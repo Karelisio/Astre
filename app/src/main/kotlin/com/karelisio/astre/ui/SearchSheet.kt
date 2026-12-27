@@ -111,7 +111,7 @@ internal fun SearchSheet(state: SkyState, onTarget: (Target) -> Unit, onDismiss:
         SearchPanel(
             state, query, { query = it }, found?.takeIf { it.query.isNotBlank() }, suggestions, rememberPortraitPainter(state),
             onTarget = {
-                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                view.feel(HapticFeedbackConstants.CONFIRM)
                 onTarget(it)
                 scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() }
             },
@@ -175,7 +175,7 @@ internal fun SearchPanel(
         if (query.isBlank()) {
             if (suggestions != null) SuggestionGrid(state, suggestions, painter, onTarget)
         } else if (found != null && found.list.isEmpty()) {
-            LaunchedEffect(Unit) { view.performHapticFeedback(HapticFeedbackConstants.REJECT) }
+            LaunchedEffect(Unit) { view.feel(HapticFeedbackConstants.REJECT) }
             NothingFound()
         } else if (found != null) {
             val list = rememberLazyListState()

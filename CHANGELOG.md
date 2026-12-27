@@ -1,5 +1,17 @@
 # Nouveautés d'Astre
 
+## 0.4.0
+
+- La station spatiale traverse ton ciel, à sa vraie place : sa fiche te dit quand et où la regarder passer.
+- Ne rate plus un passage : si tu le veux, une alerte sonne dix minutes avant, sauf si les nuages la cachent. À toi de régler combien de nuages, c'est trop.
+- « Ce soir » te raconte la nuit du coucher au lever du Soleil : ce qu'il y a à voir et à quelle heure, la Lune, les étoiles filantes et les nuages prévus. Touche un rendez-vous et le ciel y va.
+- La vue caméra pose les constellations et les planètes sur l'image réelle. Si elles tombent un peu à côté, glisse le doigt pour les recaler.
+- Un widget pour l'écran d'accueil : la Lune, ce que vaut la nuit, ou toute la nuit heure par heure, selon la taille que tu lui donnes.
+- Des réglages : choisis ce que montre le ciel, comment il réagit au téléphone et au doigt, et coupe les vibrations si tu préfères le silence.
+- Un accueil te présente Astre et explique chaque autorisation. Toutes sont facultatives, et tu les retrouves dans les réglages.
+- Astre se met à jour depuis l'appli : elle te montre les nouveautés, télécharge et installe. Fini le détour par le navigateur, une fois cette version installée.
+- « À propos » dit tout : d'où viennent les données, les licences, et ce qui sort de ton téléphone.
+
 ## 0.3.0
 
 - Touche une étoile, une planète, la Lune ou une constellation : sa fiche s'ouvre avec son portrait, où la trouver, et sa nuit en une courbe. Touche une heure et le ciel y va.

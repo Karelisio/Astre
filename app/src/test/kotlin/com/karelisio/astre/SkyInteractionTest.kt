@@ -8,12 +8,14 @@ import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.os.Looper
 import android.os.SystemClock
+import android.view.HapticFeedbackConstants
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -25,6 +27,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
+import androidx.datastore.preferences.core.edit
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.karelisio.astre.astro.Grenoble
 import com.karelisio.astre.astro.Sky
@@ -37,6 +40,7 @@ import com.karelisio.astre.data.City
 import com.karelisio.astre.data.Settings as AppSettings
 import com.karelisio.astre.data.SettingsStore
 import com.karelisio.astre.data.fetch
+import com.karelisio.astre.data.store
 import com.karelisio.astre.sky.Compass
 import com.karelisio.astre.sky.Lens
 import com.karelisio.astre.sky.SkyAssets
@@ -48,7 +52,11 @@ import com.karelisio.astre.ui.Locating
 import com.karelisio.astre.ui.PlacePanel
 import com.karelisio.astre.ui.SkyContent
 import com.karelisio.astre.ui.SkyScreen
+import com.karelisio.astre.ui.feel
 import com.karelisio.astre.ui.theme.AstreTheme
+import com.karelisio.astre.ui.vibrate
+import com.karelisio.astre.update.Updater
+import java.io.File
 import java.net.UnknownHostException
 import java.time.Duration
 import java.time.Instant
@@ -174,7 +182,7 @@ class SkyInteractionTest : CaptureTest() {
         val compass = Compass(app)
         val activity = open()
         val window = activity.get().window
-        activity.get().setContent { AstreTheme { SkyScreen(state, compass, AppSettings(null, false), {}, {}, {}, {}) } }
+        activity.get().setContent { AstreTheme { SkyScreen(state, compass, AppSettings(null, false), {}) } }
         app.resources.displayMetrics.run { state.view.resize(widthPixels.toFloat(), heightPixels.toFloat()) }
         idle(100)
         assertTrue(sensors.hasListener(compass))
@@ -232,7 +240,7 @@ class SkyInteractionTest : CaptureTest() {
         val state = SkyState(SkyAssets(app), Grenoble)
         val activity = open()
         val window = activity.get().window
-        activity.get().setContent { AstreTheme { SkyScreen(state, Compass(app), AppSettings(null, false), {}, {}, {}, {}) } }
+        activity.get().setContent { AstreTheme { SkyScreen(state, Compass(app), AppSettings(null, false), {}) } }
         app.resources.displayMetrics.run { state.view.resize(widthPixels.toFloat(), heightPixels.toFloat()) }
         val arc = window.center("Heure du ciel").let { window.find("Heure du ciel")!!.boundsInRoot }
         assertEquals(null, window.find("Maintenant"))
@@ -281,7 +289,7 @@ class SkyInteractionTest : CaptureTest() {
         val activity = open()
         val window = activity.get().window
         val back = activity.get().onBackPressedDispatcher
-        activity.get().setContent { AstreTheme { SkyScreen(state, Compass(app), AppSettings(null, false), {}, {}, {}, {}) } }
+        activity.get().setContent { AstreTheme { SkyScreen(state, Compass(app), AppSettings(null, false), {}) } }
         app.resources.displayMetrics.run { state.view.resize(widthPixels.toFloat(), heightPixels.toFloat()) }
         window.center("Rechercher")
         val jupiter = Target.Body(SolarBody.JUPITER)
@@ -338,7 +346,7 @@ class SkyInteractionTest : CaptureTest() {
         val state = nightSky()
         val activity = open()
         val window = activity.get().window
-        activity.get().setContent { AstreTheme { SkyScreen(state, Compass(app), AppSettings(null, false), {}, {}, {}, {}) } }
+        activity.get().setContent { AstreTheme { SkyScreen(state, Compass(app), AppSettings(null, false), {}) } }
         app.resources.displayMetrics.run { state.view.resize(widthPixels.toFloat(), heightPixels.toFloat()) }
         window.tap(window.center("Ce soir"))
         await("frise") { window.find("Coucher du Soleil") != null }
@@ -409,7 +417,7 @@ class SkyInteractionTest : CaptureTest() {
         val state = nightSky()
         val activity = open()
         val window = activity.get().window
-        activity.get().setContent { AstreTheme { SkyScreen(state, Compass(app), AppSettings(null, false), {}, {}, {}, {}) } }
+        activity.get().setContent { AstreTheme { SkyScreen(state, Compass(app), AppSettings(null, false), {}) } }
         window.tap(window.center("Vue caméra"))
         val asked = shadowOf(activity.get()).lastRequestedPermission
         assertEquals(listOf(Manifest.permission.CAMERA), asked.requestedPermissions.toList())
@@ -458,12 +466,124 @@ class SkyInteractionTest : CaptureTest() {
         assertEquals(altitude, state.view.altitude, .3f)
     }
 
+    /** L'image n'est pas encore là : le doigt ne doit pas déjà couper le suivi. */
+    @Test
+    fun `glisser pendant que la camera s'ouvre garde le suivi`() {
+        val state = nightSky()
+        val activity = open()
+        val window = activity.get().window
+        activity.get().setContent { AstreTheme { SkyContent(state, true, false, "Grenoble", {}, {}, {}, {}, camera = CameraChoice(true)) } }
+        app.resources.displayMetrics.run { state.view.resize(widthPixels.toFloat(), heightPixels.toFloat()) }
+        state.pilot.look(180f, 20f)
+        state.pilot.follow()
+        idle(100)
+        assertNull(state.immersion.lens)
+        window.touch(MotionEvent.ACTION_DOWN, Offset(400f, 700f))
+        for (i in 1..10) window.touch(MotionEvent.ACTION_MOVE, Offset(400f + 20 * i, 700f))
+        window.touch(MotionEvent.ACTION_UP, Offset(600f, 700f))
+        idle(100)
+        assertTrue(state.pilot.following)
+    }
+
+    private fun Window.click(text: String) = assertTrue(text, find(text)!!.config[SemanticsActions.OnClick].action!!.invoke())
+
+    @Test
+    fun `l'accueil ne se montre qu'une fois`() {
+        runBlocking { app.store.edit { it.clear() } }
+        val first = open().get().window
+        await("accueil") { first.find("Lève la tête") != null }
+        first.click("Aller droit au ciel")
+        await("ciel") { first.find("Paris, faute de lieu choisi") != null }
+        await("retenu") { runBlocking { SettingsStore(app).settings.first().welcomed } }
+        opened!!.close()
+        val second = open().get().window
+        await("ciel direct") { second.find("Paris, faute de lieu choisi") != null }
+        assertNull(second.find("Lève la tête"))
+    }
+
+    @Test
+    fun `un vieux lien rejoue par les applis recentes est ignore`() {
+        runBlocking { SettingsStore(app).setWelcomed() }
+        val window = open(Link.Tonight.intent(app).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)).get().window
+        await("ciel") { window.find("Ce soir") != null }
+        idle(1000)
+        assertNull(window.find("Revenir au ciel"))
+    }
+
+    @Test
+    fun `les autorisations sont relues au retour, le geste retour ferme un ecran a la fois`() {
+        val activity = open()
+        val window = activity.get().window
+        shadowOf(app).denyPermissions(Manifest.permission.CAMERA)
+        activity.get().setContent { AstreTheme { SkyScreen(nightSky(), Compass(app), AppSettings(null, false), {}) } }
+        window.tap(window.center("Réglages"))
+        await("réglages") { window.find("Dans ton ciel") != null }
+        fun count() = (0..6).first { window.find("$it sur 6 accordées") != null }
+        val before = count()
+        activity.pause()
+        shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+        activity.resume()
+        await("relues") { window.find("${before + 1} sur 6 accordées") != null }
+        window.click("Autorisations")
+        await("autorisations") { window.find("Appareil photo") != null }
+        val back = activity.get().onBackPressedDispatcher
+        back.onBackPressed()
+        await("retour aux réglages") { window.find("Appareil photo") == null }
+        assertTrue(window.find("Dans ton ciel") != null)
+        back.onBackPressed()
+        await("retour au ciel") { window.find("Dans ton ciel") == null }
+    }
+
+    @Test
+    fun `une mise a jour se propose sur le ciel libre, plus tard se retient`() {
+        val latest = """{"tag_name":"v9.0.0","body":"- Neuf","assets":[{"name":"a.apk","size":10,"browser_download_url":"https://github.com/Karelisio/Astre/releases/download/v9.0.0/a.apk"}]}"""
+        fetch = { url, _ -> if ("api.github.com" in url) latest else throw UnknownHostException() }
+        val state = nightSky().apply { select(Target.Body(SolarBody.JUPITER)) }
+        val activity = open()
+        val updater = Updater(app)
+        val shown = ShadowDialog.getShownDialogs().size
+        runBlocking { File(app.filesDir, "version").deleteRecursively(); SettingsStore(app).settings.first() }
+        activity.get().setContent {
+            val settings by SettingsStore(app).settings.collectAsState(null)
+            settings?.let { AstreTheme { SkyScreen(state, Compass(app), it, { change -> runBlocking { SettingsStore(app).change() } }, updater = updater) } }
+        }
+        runBlocking { updater.check(urgent = true) }
+        assertEquals("9.0.0", "${updater.release?.version}")
+        fun sheet() = ShadowDialog.getShownDialogs().drop(shown).firstOrNull { it.isShowing }?.window
+        val limit = System.nanoTime() + 2_000_000_000
+        while (System.nanoTime() < limit) {
+            Thread.sleep(5)
+            idle(8)
+        }
+        assertNull("pas par-dessus une fiche", sheet())
+        state.select(null)
+        await("proposée") { sheet()?.find("Astre 9.0.0 est là") != null }
+        sheet()!!.click("Plus tard")
+        await("retenue") { runBlocking { SettingsStore(app).settings.first().postponed } == "9.0.0" }
+        await("fermée") { sheet() == null }
+    }
+
+    @Test
+    fun `sans vibrations, rien ne vibre`() {
+        val view = View(app)
+        try {
+            vibrate = false
+            view.feel(HapticFeedbackConstants.CONFIRM)
+            assertEquals(-1, shadowOf(view).lastHapticFeedbackPerformed())
+            vibrate = true
+            view.feel(HapticFeedbackConstants.CONFIRM)
+            assertEquals(HapticFeedbackConstants.CONFIRM, shadowOf(view).lastHapticFeedbackPerformed())
+        } finally {
+            vibrate = true
+        }
+    }
+
     @Test
     fun `chercher une etoile, puis la viser`() {
         val state = nightSky()
         val activity = open()
         val window = activity.get().window
-        activity.get().setContent { AstreTheme { SkyScreen(state, Compass(app), AppSettings(null, false), {}, {}, {}, {}) } }
+        activity.get().setContent { AstreTheme { SkyScreen(state, Compass(app), AppSettings(null, false), {}) } }
         app.resources.displayMetrics.run { state.view.resize(widthPixels.toFloat(), heightPixels.toFloat()) }
         window.tap(window.center("Rechercher"))
         await("panneau") { ShadowDialog.getLatestDialog()?.window?.find("Visible maintenant") != null }
@@ -486,6 +606,7 @@ class SkyInteractionTest : CaptureTest() {
 
     @Test
     fun `une ville choisie et la nuit rouge sont retenues`() {
+        runBlocking { SettingsStore(app).setWelcomed() }
         val activity = open()
         val window = activity.get().window
         window.tap(window.center("Paris, faute de lieu choisi"))

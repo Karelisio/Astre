@@ -37,7 +37,7 @@ class PlanTest : CaptureTest() {
         val scale = BandScale(night, width, bead)
         val beads = night.beads(scale, bead)
         val places = beads.map { scale.x(it.epochMillis) }
-        assertTrue(beads.size <= 9)
+        assertTrue(beads.size <= 8)
         assertTrue(places.zipWithNext().all { (a, b) -> b - a >= bead - .01f })
         assertTrue(places.all { it >= bead / 2 - .01f && it <= width - bead / 2 + .01f })
         for (event in beads) assertEquals(event.epochMillis / 1e3, scale.time(scale.x(event.epochMillis)) / 1e3, 5.0)
@@ -60,6 +60,7 @@ class PlanTest : CaptureTest() {
         assertEquals(2, late.meetings(110f, 1f).size)
         assertEquals(1, late.meetings(110f, 1.5f).size)
         assertEquals(0, late.meetings(-20f, 1f).size)
+        assertEquals(6, night("2024-05-14T19:00:00Z", Orbit2024).meetings(5000f, 1f).size)
     }
 
     @Test

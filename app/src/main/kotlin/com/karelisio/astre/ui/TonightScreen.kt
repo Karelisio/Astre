@@ -1,12 +1,7 @@
 package com.karelisio.astre.ui
 
 import android.Manifest
-import android.app.AlarmManager
-import android.app.NotificationManager
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
-import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
@@ -143,7 +138,7 @@ internal fun TonightPage(state: SkyState, data: TonightData?, alerts: AlertChoic
     val surface = MaterialTheme.colorScheme.surface
     val view = LocalView.current
     fun visit(target: Target?, epochMillis: Long) {
-        view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+        view.feel(HapticFeedbackConstants.CONFIRM)
         onVisit(target, epochMillis)
     }
     Column(modifier.background(surface).verticalScroll(rememberScrollState())) {
@@ -237,7 +232,7 @@ private fun WeatherCredit(age: Long) {
 }
 
 @Composable
-private fun Title(text: String, top: Int = 28) {
+internal fun Title(text: String, top: Int = 28) {
     Text(
         text, Modifier.padding(start = 24.dp, end = 24.dp, top = top.dp).semantics { heading() },
         style = MaterialTheme.typography.headlineMedium.copy(lineBreak = LineBreak.Heading), color = MaterialTheme.colorScheme.onSurface,
@@ -289,7 +284,7 @@ private fun Station(state: SkyState, data: TonightData, alerts: AlertChoice, onV
         val view = LocalView.current
         TextButton(
             {
-                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                view.feel(HapticFeedbackConstants.CONTEXT_CLICK)
                 all = true
             },
             Modifier.padding(start = 12.dp).heightIn(min = 48.dp),
@@ -340,7 +335,7 @@ private fun PageRow(title: String, detail: String, onClick: (() -> Unit)?, art: 
 
 /** L'interrupteur des alertes et son seuil de nuages. L'autorisation de notifier est demandée quand on l'allume. */
 @Composable
-private fun Alerts(choice: AlertChoice) {
+internal fun Alerts(choice: AlertChoice) {
     val context = LocalContext.current
     val view = LocalView.current
     val colors = MaterialTheme.colorScheme
@@ -350,8 +345,8 @@ private fun Alerts(choice: AlertChoice) {
     var exact by remember { mutableStateOf(true) }
     LifecycleResumeEffect(Unit) {
         // Tout se change dans les réglages du téléphone, à tout moment.
-        silent = !context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
-        exact = context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+        silent = !Access.NOTIFICATIONS.isGranted(context)
+        exact = Access.EXACT.isGranted(context)
         refused = refused && silent
         onPauseOrDispose {}
     }
@@ -361,21 +356,14 @@ private fun Alerts(choice: AlertChoice) {
         if (it) choice.onChange(true)
     }
     fun change(on: Boolean) {
-        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+        view.feelToggle(on)
         if (!on || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) choice.onChange(on)
         else permission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
     Column(Modifier.padding(top = 12.dp, bottom = 12.dp)) {
-        Row(
-            Modifier.fillMaxWidth().toggleable(choice.on, role = Role.Switch, onValueChange = ::change).heightIn(min = 64.dp).padding(horizontal = 24.dp),
-            Arrangement.spacedBy(16.dp),
-            Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.alerts_title), Modifier.weight(1f), style = type.titleLarge, color = colors.onSurface)
-            Switch(choice.on, null)
-        }
+        SwitchRow(stringResource(R.string.alerts_title), choice.on, onChange = ::change)
         if (refused || choice.on && silent) Notice(R.string.alerts_blocked, R.string.place_settings) {
-            context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+            context.show(Access.NOTIFICATIONS.settings(context))
         }
         if (choice.on && choice.onPlace != null) Notice(R.string.alerts_placeless, R.string.alerts_place, choice.onPlace)
         AnimatedVisibility(choice.on) {
@@ -387,17 +375,33 @@ private fun Alerts(choice: AlertChoice) {
                 Slider(
                     slider,
                     {
-                        if (it != slider.value) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        if (it != slider.value) view.feel(HapticFeedbackConstants.CLOCK_TICK)
                         slider.value = it
                     },
                     Modifier.padding(horizontal = 24.dp).semantics { contentDescription = words },
                     onValueChangeFinished = { choice.onLimit(slider.value.roundToInt()) },
                 )
                 if (!exact) Notice(R.string.alerts_inexact, R.string.alerts_exact) {
-                    context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.fromParts("package", context.packageName, null)))
+                    context.show(Access.EXACT.settings(context))
                 }
             }
         }
+    }
+}
+
+/** Une bascule sur toute la largeur. */
+@Composable
+internal fun SwitchRow(title: String, checked: Boolean, detail: String? = null, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange).heightIn(min = 64.dp).padding(horizontal = 24.dp, vertical = 8.dp),
+        Arrangement.spacedBy(16.dp),
+        Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked, null)
     }
 }
 

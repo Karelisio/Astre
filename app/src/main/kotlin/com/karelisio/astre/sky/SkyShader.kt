@@ -24,6 +24,7 @@ uniform float moonRadius;
 uniform float moonGlow;
 uniform float dark;          // 1 : nuit noire
 uniform float day;           // 1 : plein jour
+uniform float land;          // 1 : montagnes et sol, 0 : le ciel continue dessous
 uniform float red;           // 1 : nuit rouge
 uniform shader light;
 uniform shader relief;
@@ -86,11 +87,11 @@ half4 main(float2 p) {
         color += surface * disc;
     }
 
-    if (altitude < 0.17) {
+    if (altitude < 0.17 && land > 0.0) {
         float turn = fract(atan(d.x, d.y) / (2.0 * PI)) * 4096.0;
         float3 height = relief.eval(float2(turn, 0.5)).rgb;
         float3 slope = (relief.eval(float2(turn + 0.7, 0.5)).rgb - relief.eval(float2(turn - 0.7, 0.5)).rgb) * 4096.0 / (1.4 * 2.0 * PI);
-        float3 cover = clamp((height - altitude) / (pixel * sqrt(1.0 + slope * slope)) + 0.5, 0.0, 1.0);
+        float3 cover = clamp((height - altitude) / (pixel * sqrt(1.0 + slope * slope)) + 0.5, 0.0, 1.0) * land;
         float3 haze = min(skyLight(heading, 0.09), 1.2) * mix(0.55, 1.0, day);
         float3 rock = mix(float3(0.0008, 0.0016, 0.0050), float3(0.022, 0.038, 0.036), day);
         // Brume : plus dense au loin et au pied de chaque plan.

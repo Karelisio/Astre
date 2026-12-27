@@ -32,17 +32,20 @@ class Source<T : Any>(private val file: File, private val rest: Long, private va
     /** La dernière bonne réponse de cette adresse, sans toucher au réseau. */
     suspend fun last(url: String): Received<T>? = withContext(Dispatchers.IO) { read(url) }
 
-    /** La même, redemandée si c'est permis. `timeout` : attente au plus, en millisecondes, pour se connecter puis pour lire. */
-    suspend fun fresh(url: String, now: Long, timeout: Int = 10_000): Received<T>? = withContext(Dispatchers.IO) {
+    /**
+     * La même, redemandée si c'est permis. `timeout` : attente au plus, en millisecondes, pour se connecter puis pour lire.
+     * `wait` : moins que `rest` quand on insiste.
+     */
+    suspend fun fresh(url: String, now: Long, timeout: Int = 10_000, wait: Long = rest): Received<T>? = withContext(Dispatchers.IO) {
         turns.computeIfAbsent(file.path) { Mutex() }.withLock {
-            if (mayAsk(url, now)) ask(url, now, timeout) ?: read(url) else read(url)
+            if (mayAsk(url, now, rest - wait)) ask(url, now, timeout) ?: read(url) else read(url)
         }
     }
 
-    private fun mayAsk(url: String, now: Long): Boolean {
+    private fun mayAsk(url: String, now: Long, early: Long): Boolean {
         val (until, asked) = lines(waiting) ?: return true
         // Une horloge remise en arrière ne doit pas bloquer des années.
-        return asked != url || now >= until || until - now > PENALTY
+        return asked != url || now >= until - early || until - now > PENALTY
     }
 
     private fun ask(url: String, now: Long, timeout: Int): Received<T>? {
@@ -117,6 +120,7 @@ internal fun download(url: String, timeout: Int): String {
         connection.readTimeout = timeout
         connection.useCaches = false
         connection.setRequestProperty("User-Agent", "Astre")
+        if (connection.url.host == "api.github.com") connection.setRequestProperty("Accept", "application/vnd.github+json")
         if (connection.responseCode != 200) throw Refused(connection.responseCode)
         return connection.inputStream.use {
             val text = ByteArrayOutputStream()

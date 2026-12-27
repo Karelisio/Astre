@@ -91,6 +91,9 @@ class SkyMesh(private val catalog: Catalog, private val relief: Relief, private 
     /** Vrai sur l'image de l'appareil photo : seul le vrai horizon cache les astres, pas les montagnes dessinées. */
     var open = false
 
+    /** Hauteur laissée aux montagnes dessinées, de 0, effacées, à 1. */
+    var land = 1f
+
     /** Équatorial J2000 vers écran (droite, haut, visée), par lignes. */
     val camera = FloatArray(9)
 
@@ -213,7 +216,7 @@ class SkyMesh(private val catalog: Catalog, private val relief: Relief, private 
         if (up < -.05f) return BURIED
         val east = matrix[0] * x + matrix[1] * y + matrix[2] * z
         val north = matrix[3] * x + matrix[4] * y + matrix[5] * z
-        return ((asin(up) - if (open) 0f else relief.ridge(atan2(east, north))) * 400 + .5f).coerceIn(BURIED, 1f)
+        return ((asin(up) - if (open) 0f else land * relief.ridge(atan2(east, north))) * 400 + .5f).coerceIn(BURIED, 1f)
     }
 
     private fun addLines(view: Viewpoint, matrix: FloatArray) {

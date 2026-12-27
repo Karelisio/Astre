@@ -93,6 +93,8 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Ce qui empêche la vue caméra : refus, refus définitif, pas d'appareil photo, ou appareil pris ou en panne. */
@@ -127,8 +129,7 @@ internal fun CameraImage(on: Boolean, immersion: Immersion, onTrouble: (CameraTr
         // 16:9 garde toute la largeur du capteur, comme 4:3, avec plus de détail sur un écran allongé.
         val preview = Preview.Builder().setResolutionSelector(ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY).build())
             .setTargetRotation(view.display?.rotation ?: Surface.ROTATION_0).build()
-        val errors = Observer<CameraState> { if (it.error != null) report(CameraTrouble.BUSY) }
-        var info: CameraInfo? = null
+        var stop = {}
         try {
             val about = provider.getCameraInfo(CameraSelector.DEFAULT_BACK_CAMERA)
             preview.setSurfaceProvider {
@@ -137,8 +138,22 @@ internal fun CameraImage(on: Boolean, immersion: Immersion, onTrouble: (CameraTr
                 request = it
             }
             val camera = provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview)
-            info = camera.cameraInfo
-            camera.cameraInfo.cameraState.observe(owner, errors)
+            var patience: Job? = null
+            val watch = Observer<CameraState> {
+                // Rouvert au retour dans l'appli, l'appareil a oublié son grossissement.
+                if (it.type == CameraState.Type.OPEN) camera.cameraControl.setZoomRatio(immersion.zoom)
+                if (it.error == null) {
+                    patience?.cancel()
+                    patience = null
+                } else if (it.type != CameraState.Type.OPENING) report(CameraTrouble.BUSY)
+                else if (patience == null) patience = launch {
+                    // CameraX réessaie de lui-même.
+                    delay(3000)
+                    report(CameraTrouble.BUSY)
+                }
+            }
+            camera.cameraInfo.cameraState.observe(owner, watch)
+            stop = { camera.cameraInfo.cameraState.removeObserver(watch) }
             launch { snapshotFlow { immersion.zoom }.collect { camera.cameraControl.setZoomRatio(it) } }
             // Le système ne prévient pas d'un demi-tour de l'écran.
             val onFrame = { _: Long ->
@@ -150,7 +165,7 @@ internal fun CameraImage(on: Boolean, immersion: Immersion, onTrouble: (CameraTr
         } catch (_: IllegalArgumentException) {
             report(CameraTrouble.BUSY)
         } finally {
-            info?.cameraState?.removeObserver(errors)
+            stop()
             provider.unbind(preview)
             immersion.lens = null
         }
@@ -263,21 +278,24 @@ private fun ShutArt(animate: Boolean, modifier: Modifier) {
     val red = LocalRedNight.current
     val breath = if (animate) rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(2300, easing = FastOutSlowInEasing), RepeatMode.Reverse)) else null
     val stars = remember { nightStars() }
+    Canvas(modifier.clip(MaterialShapes.Cookie12Sided.toShape())) { shutPhone(red, breath?.value ?: .5f, 0f, stars) }
+}
+
+/** `breath` : l'obturateur respire, de 0 à 1 ; `open` : il s'ouvre en grand. */
+internal fun DrawScope.shutPhone(red: Boolean, breath: Float, open: Float, stars: List<Triple<Offset, Float, Float>>) {
     fun tint(color: Long, redLevel: Float) = if (red) Color(redLevel, 0f, 0f) else Color(color)
-    Canvas(modifier.clip(MaterialShapes.Cookie12Sided.toShape())) {
-        val s = size.width
-        nightLand(red, stars)
-        val gold = tint(0xFFF5BE4F, 1f)
-        val figure = listOf(.12f to .40f, .25f to .30f, .50f to .36f, .80f to .27f, .90f to .43f).map { (x, y) -> Offset(s * x, s * y) }
-        for (i in 1 until figure.size) drawLine(tint(0xFFB9C3FE, .7f).copy(alpha = .75f), figure[i - 1], figure[i], s * .007f, StrokeCap.Round)
-        for (star in figure) drawPath(sparkle(star, s * .036f), tint(0xFFFFF0C2, 1f))
-        rotate(8f, center) {
-            val frame = RoundRect(Rect(Offset(s * .34f, s * .17f), Offset(s * .72f, s * .87f)), CornerRadius(s * .06f))
-            val phone = Path().apply { addRoundRect(frame) }
-            drawPath(phone, tint(0xFF0B1024, 0f))
-            clipPath(phone) { shutter(Offset(frame.left + frame.width / 2, frame.top + frame.height / 2), s * .5f, s * (.055f + .03f * (breath?.value ?: .5f)), ::tint, gold) }
-            drawPath(phone, Brush.verticalGradient(listOf(tint(0xFFFFF0C2, 1f), tint(0xFFF0B541, .75f)), frame.top, frame.bottom), style = Stroke(s * .017f))
-        }
+    val s = size.width
+    nightLand(red, stars)
+    val gold = tint(0xFFF5BE4F, 1f)
+    val figure = listOf(.12f to .40f, .25f to .30f, .50f to .36f, .80f to .27f, .90f to .43f).map { (x, y) -> Offset(s * x, s * y) }
+    for (i in 1 until figure.size) drawLine(tint(0xFFB9C3FE, .7f).copy(alpha = .75f), figure[i - 1], figure[i], s * .007f, StrokeCap.Round)
+    for (star in figure) drawPath(sparkle(star, s * .036f), tint(0xFFFFF0C2, 1f))
+    rotate(8f, center) {
+        val frame = RoundRect(Rect(Offset(s * .34f, s * .17f), Offset(s * .72f, s * .87f)), CornerRadius(s * .06f))
+        val phone = Path().apply { addRoundRect(frame) }
+        drawPath(phone, tint(0xFF0B1024, 0f))
+        clipPath(phone) { shutter(Offset(frame.left + frame.width / 2, frame.top + frame.height / 2), s * .5f, s * (.055f + .03f * breath + .16f * open), ::tint, gold) }
+        drawPath(phone, Brush.verticalGradient(listOf(tint(0xFFFFF0C2, 1f), tint(0xFFF0B541, .75f)), frame.top, frame.bottom), style = Stroke(s * .017f))
     }
 }
 

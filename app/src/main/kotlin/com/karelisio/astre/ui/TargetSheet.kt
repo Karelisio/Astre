@@ -191,7 +191,7 @@ private fun Hero(state: SkyState, target: Target, course: Course?, painter: Port
                 if (state.shifted) {
                     FilledTonalButton(
                         {
-                            view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                            view.feel(HapticFeedbackConstants.CONFIRM)
                             state.travelToMoment(null)
                         },
                         ButtonDefaults.shapes(), Modifier.heightIn(min = 56.dp),
@@ -326,7 +326,7 @@ private fun Moment(state: SkyState, @StringRes label: Int, instant: Instant, bes
         Modifier
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClickLabel = action, role = Role.Button) {
-                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                view.feel(HapticFeedbackConstants.CONTEXT_CLICK)
                 state.travelToMoment(instant.toEpochMilli())
             }
             .padding(horizontal = 12.dp, vertical = 8.dp),

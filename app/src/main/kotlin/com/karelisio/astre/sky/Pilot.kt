@@ -20,6 +20,9 @@ class Pilot(private val view: Viewpoint, animate: Boolean = true) {
     var following by mutableStateOf(false)
         private set
 
+    /** Chemin du ciel pour celui du doigt : à 1, le ciel reste sous le doigt. */
+    var reach = 1f
+
     // Visée manuelle, en degrés.
     private var azimuth = 180f
     private var altitude = 25f
@@ -90,8 +93,10 @@ class Pilot(private val view: Viewpoint, animate: Boolean = true) {
         following = true
     }
 
-    /** Amène sous (x, y) ce qui était sous (fromX, fromY), et multiplie le grossissement par `zoom`. L'horizon se redresse. */
+    /** Amène sous (x, y) ce qui était sous (fromX, fromY), à [reach] près, et multiplie le grossissement par `zoom`. L'horizon se redresse. */
     fun drag(fromX: Float, fromY: Float, x: Float, y: Float, zoom: Float = 1f) {
+        // Un pincement garde le ciel entre les doigts.
+        val reach = if (zoom == 1f) reach else 1f
         if (following) look(view.azimuth, view.altitude, view.roll)
         speedX = 0f
         speedY = 0f
@@ -101,8 +106,8 @@ class Pilot(private val view: Viewpoint, animate: Boolean = true) {
         // Le même point sur un écran déjà redressé.
         val c = cos(roll / DEGREES)
         val s = sin(roll / DEGREES)
-        val dx = x - view.centerX
-        val dy = y - view.centerY
+        val dx = fromX + reach * (x - fromX) - view.centerX
+        val dy = fromY + reach * (y - fromY) - view.centerY
         val levelX = view.centerX + dx * c + dy * s
         val levelY = view.centerY + dy * c - dx * s
         altitude = view.altitudeToPlace(asin(touched[2].coerceIn(-1f, 1f)) * DEGREES, levelX, levelY).coerceIn(-89f, 89f)

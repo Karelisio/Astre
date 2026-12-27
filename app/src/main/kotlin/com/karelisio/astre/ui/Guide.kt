@@ -77,7 +77,7 @@ internal fun GuideSight(state: SkyState, modifier: Modifier) {
     val red = LocalRedNight.current
     val view = LocalView.current
     val sight = remember(state, density, red) { Sight(density, red) }
-    LaunchedEffect(state.locked) { if (state.locked) view.performHapticFeedback(HapticFeedbackConstants.CONFIRM) }
+    LaunchedEffect(state.locked) { if (state.locked) view.feel(HapticFeedbackConstants.CONFIRM) }
     Canvas(modifier) {
         state.frameNanos
         drawIntoCanvas { sight.draw(it.nativeCanvas, size.width / 2, size.height / 2, state) }
@@ -236,7 +236,7 @@ private fun Below(state: SkyState, course: Course, at: Here) {
         val view = LocalView.current
         FilledTonalButton(
             {
-                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                view.feel(HapticFeedbackConstants.CONFIRM)
                 state.travelToMoment(time)
             },
             ButtonDefaults.shapes(), Modifier.fillMaxWidth().heightIn(min = 52.dp),

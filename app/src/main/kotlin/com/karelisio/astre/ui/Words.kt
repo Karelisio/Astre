@@ -41,6 +41,8 @@ private fun hereIss(pass: IssPass?, sky: Sky, epochMillis: Long, orbit: Orbit?):
     val sight = pass?.sight
     return when {
         !sky.iss.known || orbit == null -> Here(Standing.NEVER, "Position inconnue")
+        // En fin d'orbite, il reste trop peu d'heures pour dire « jamais ».
+        pass == null && !orbit.covers(epochMillis + 86_400_000) -> Here(Standing.NEVER, "Position inconnue")
         pass == null -> Here(Standing.HIDDEN, "Trop basse pour être vue d'ici")
         sight == null -> Here(Standing.HIDDEN, "Pas visible " + within(orbit.daysLeft(epochMillis)))
         pass.isVisible(epochMillis) -> Here(Standing.VISIBLE, "Elle passe : " + describeDirection(sky.iss.azimuth.toFloat(), sky.iss.altitude.toFloat()))

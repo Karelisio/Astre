@@ -1,13 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Position approximative seulement, demandée quand on choisit « Ma position ». -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <!-- L'orbite de l'ISS et les nuages, rien d'autre. -->
+    <!-- L'orbite de l'ISS, les nuages et les mises à jour, rien d'autre. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Alertes de passage, seulement si on les active. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Proposé, jamais exigé : sans cela, certains téléphones retiennent les alertes. La règle est celle du Play Store, où l'appli n'est pas. -->
+    <uses-permission
+        android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
+        tools:ignore="BatteryLife" />
+    <!-- L'appli se met à jour elle-même, depuis GitHub. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- La vue caméra, demandée quand on l'ouvre. L'image ne sort jamais de l'écran. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature
@@ -53,6 +61,9 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+        <receiver
+            android:name=".update.UpdateReceiver"
+            android:exported="false" />
         <receiver
             android:name=".widget.TonightReceiver"
             android:exported="false"

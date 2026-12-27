@@ -41,8 +41,8 @@ internal const val PEARL_TOP = 9
 /** Largeur laissée à chaque perle et à son nom, en dp. */
 internal fun beadWidth(fontScale: Float) = 40 + 24 * fontScale
 
-/** Des rendez-vous à écrire sous la bande : tous ceux à venir qui tiennent dans `height` dp. */
-internal fun Tonight.meetings(height: Float, fontScale: Float): List<NightEvent> = coming().take((height / rowHeight(fontScale)).toInt().coerceAtLeast(0))
+/** Des rendez-vous à écrire sous la bande : ceux à venir qui tiennent dans `height` dp. Six au plus : une colonne de Glance garde dix enfants, dont quatre au-dessus d'eux. */
+internal fun Tonight.meetings(height: Float, fontScale: Float): List<NightEvent> = coming().take((height / rowHeight(fontScale)).toInt().coerceIn(0, 6))
 
 /** Ce qui reste à voir, dans l'ordre. */
 internal fun Tonight.coming() = events.filter { !it.isOver(now) }
@@ -58,7 +58,8 @@ internal class BandScale(private val tonight: Tonight, width: Float, bead: Float
 
 /**
  * Ce qui tient sur la bande sans se chevaucher, chacun exactement à son heure : l'ISS d'abord, puis les planètes, la Lune et le reste ;
- * ce qui est passé ne garde que la place restante. Neuf au plus, limite d'une boîte de Glance.
+ * ce qui est passé ne garde que la place restante. Huit au plus : une boîte de Glance
+ * garde dix enfants, dont le dessin et les heures du Soleil.
  */
 internal fun Tonight.beads(scale: BandScale, bead: Float): List<NightEvent> {
     val kept = ArrayList<NightEvent>()
@@ -69,7 +70,7 @@ internal fun Tonight.beads(scale: BandScale, bead: Float): List<NightEvent> {
         else -> 2
     }
     for (event in events.sortedBy { rank(it) + if (it.isOver(now)) 5 else 0 }) {
-        if (kept.size < 9 && kept.none { abs(scale.x(it.epochMillis) - scale.x(event.epochMillis)) < bead }) kept += event
+        if (kept.size < 8 && kept.none { abs(scale.x(it.epochMillis) - scale.x(event.epochMillis)) < bead }) kept += event
     }
     return kept.sortedBy { it.epochMillis }
 }

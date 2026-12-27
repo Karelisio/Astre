@@ -202,9 +202,9 @@ internal fun TimeArcPanel(state: SkyState, onPickDate: () -> Unit, modifier: Mod
                                 val now = state.now
                                 val pass = state.passes.mapNotNull { it.sight?.start?.epochMillis }.firstOrNull { it > state.arc.start && near(it) }
                                 state.seek(if (near(now) && state.arc.holds(now, state.place)) now else pass ?: time)
-                                if (pass != null && pass != caught) view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                if (pass != null && pass != caught) view.feel(HapticFeedbackConstants.CONTEXT_CLICK)
                                 caught = pass
-                                if (hourOf(time) != hour) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                if (hourOf(time) != hour) view.feel(HapticFeedbackConstants.CLOCK_TICK)
                                 hour = hourOf(time)
                             }
                             try {
@@ -288,7 +288,7 @@ private fun PlayButton(state: SkyState, modifier: Modifier) {
     val ink = MaterialTheme.colorScheme.onSurface
     TextButton(
         onClick = {
-            view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+            view.feel(HapticFeedbackConstants.CONTEXT_CLICK)
             state.play(Speed.entries.getOrNull((speed?.ordinal ?: -1) + 1)?.factor ?: 1)
         },
         shapes = ButtonDefaults.shapes(),

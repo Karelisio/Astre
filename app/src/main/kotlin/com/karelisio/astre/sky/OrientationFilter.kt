@@ -17,6 +17,9 @@ class OrientationFilter {
     var ready = false
         private set
 
+    /** Vivacité : au-dessus de 1, le ciel colle au téléphone ; en dessous, il glisse derrière lui. */
+    var pace = 1f
+
     private val target = FloatArray(4)
     private var lastNanos = 0L
 
@@ -54,7 +57,7 @@ class OrientationFilter {
     fun advance(seconds: Float) {
         if (!ready) return
         val speed = sqrt(speedX * speedX + speedY * speedY + speedZ * speedZ)
-        val cutoff = REST_HERTZ + HERTZ_PER_SPEED * (speed - QUIET_SPEED).coerceAtLeast(0f)
+        val cutoff = pace * (REST_HERTZ + HERTZ_PER_SPEED * (speed - QUIET_SPEED).coerceAtLeast(0f))
         slerp(value, target, 1 - exp(-2 * PI.toFloat() * cutoff * seconds), value)
     }
 

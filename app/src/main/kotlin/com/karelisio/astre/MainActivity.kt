@@ -35,6 +35,10 @@ import com.karelisio.astre.sky.Compass
 import com.karelisio.astre.sky.SkyAssets
 import com.karelisio.astre.sky.SkyState
 import com.karelisio.astre.ui.NightTheme
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.karelisio.astre.update.Updater
+import com.karelisio.astre.ui.vibrate
+import com.karelisio.astre.ui.WelcomeScreen
 import com.karelisio.astre.ui.SkyScreen
 import com.karelisio.astre.widget.previewWidget
 import com.karelisio.astre.widget.refreshWidgets
@@ -61,11 +65,28 @@ class MainActivity : ComponentActivity() {
         // Le ciel tourne avec le téléphone : l'écran bascule sans animation.
         window.attributes = window.attributes.apply { rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_SEAMLESS }
         val store = SettingsStore(this)
+        fun save(change: suspend SettingsStore.() -> Unit) {
+            lifecycleScope.launch { store.change() }
+        }
         lifecycleScope.launch { store.settings.collect { settings = it } }
         waitForSettings()
-        if (savedInstanceState == null) link = intent.takeLink()
+        // Rouverte depuis les applis récentes, elle reçoit encore la vieille demande.
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) link = intent.takeLink()
         setContent {
             val settings = settings ?: return@setContent
+            // Décidé une fois : choisir son lieu à l'accueil ne doit pas le refermer. Qui vient d'une notification ou du widget voit ce qu'il a demandé.
+            var welcoming by rememberSaveable { mutableStateOf(!settings.welcomed && link == null) }
+            vibrate = settings.vibrate
+            val updater = remember { Updater.of(this) }
+            LaunchedEffect(Unit) {
+                updater.start()
+                lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    while (true) {
+                        updater.check()
+                        delay(3_600_000)
+                    }
+                }
+            }
             val sky by produceState<SkyState?>(null) {
                 value = withContext(Dispatchers.Default) {
                     SkyState(SkyAssets.of(applicationContext), settings.spot?.place ?: DefaultPlace, ValueAnimator.areAnimatorsEnabled())
@@ -81,16 +102,12 @@ class MainActivity : ComponentActivity() {
             }
             NightTheme(settings.redNight, animate = sky?.animate == true) {
                 // Le ciel se lève sur le bleu nuit de l'écran de démarrage.
-                Crossfade(sky, animationSpec = tween(700)) { state ->
-                    if (state != null) {
+                Crossfade(sky.takeUnless { welcoming } to welcoming, animationSpec = tween(700)) { (state, welcome) ->
+                    if (welcome) {
+                        WelcomeScreen(settings, ::save, ValueAnimator.areAnimatorsEnabled()) { welcoming = false }
+                    } else if (state != null) {
                         SkyScreen(
-                            state, remember(state) { Compass(applicationContext) }, settings,
-                            onSpot = { lifecycleScope.launch { store.setSpot(it) } },
-                            onRedNight = { lifecycleScope.launch { store.setRedNight(it) } },
-                            onAlerts = { lifecycleScope.launch { store.setAlerts(it) } },
-                            onCloudLimit = { lifecycleScope.launch { store.setCloudLimit(it) } },
-                            onAligned = { lifecycleScope.launch { store.setAligned() } },
-                            link = link, onLinked = { link = null },
+                            state, remember(state) { Compass(applicationContext) }, settings, ::save, link, onLinked = { link = null }, onWelcome = { welcoming = true },
                         )
                     }
                 }

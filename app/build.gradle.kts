@@ -51,6 +51,26 @@ android {
     }
 }
 
+/** La section « Sources et licences » du README, lue telle quelle par l'écran « À propos ». */
+abstract class SourcesTask : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val readme: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val folder: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val section = readme.get().asFile.readText().substringAfter("\n## Sources et licences\n", "").substringBefore("\n## ")
+        require(section.isNotBlank()) { "Le README n'a plus de section « Sources et licences »" }
+        folder.get().file("sources.md").asFile.writeText(section)
+    }
+}
+
+val sources = tasks.register<SourcesTask>("sources") { readme = rootProject.layout.projectDirectory.file("README.md") }
+androidComponents.onVariants { it.sources.assets?.addGeneratedSourceDirectory(sources, SourcesTask::folder) }
+
 dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)

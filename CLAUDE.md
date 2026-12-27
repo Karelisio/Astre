@@ -11,13 +11,13 @@ Utiliser le skill ponytail, niveau full
 
 ## Architecture
 
-Paquets sous `com.karelisio.astre` (reste à créer : `update/`) :
+Paquets sous `com.karelisio.astre` :
 
 - `astro/` : calculs astronomiques, Kotlin pur sans Android. `Target` : un astre ou une constellation ; `Course` : son trajet de la nuit ; `Iss.kt` : passages (`Sgp4`) ; `tonight()` : tout ce que vaut la nuit, pour l'écran et le widget. Directions en équatorial J2000, `Sky.matrix` les amène en x est, y nord, z haut
 - `sky/` : rendu du ciel et capteurs. `SkyState` porte l'heure (doigt, voyage animé, lecture), le lieu et la vue ; `Pilot` oriente `Viewpoint` (téléphone, doigts, recalage) ; `Lens` et `Immersion` accordent champ et projection à l'image de l'appareil photo ; `SkyPainter` dessine le fond AGSL (`SkyShader`), puis `SkyMesh` et les noms ; `PortraitPainter` peint un astre, `Bearing` calcule la flèche du guidage
-- `ui/` : écrans, `TimeArcPanel` (arc du temps), `TargetSheet` (fiche), `SearchSheet`, `Guide`, `CameraView`, `TonightScreen` et sa `Frieze`, `TonightWords` (ses mots, partagés avec le widget) ; `ui/theme/` : couleurs, police, nuit rouge
+- `ui/` : écrans, `TimeArcPanel` (arc du temps), `TargetSheet` (fiche), `SearchSheet`, `Guide`, `CameraView`, `TonightScreen` et sa `Frieze`, `SettingsScreen`, `Welcome`, `Access` (autorisations), `TonightWords` (ses mots, partagés avec le widget) ; `ui/theme/` : couleurs, police, nuit rouge
 - `data/` : réglages (`SettingsStore`), villes hors ligne, position, recherche tolérante aux fautes (`Fuzzy.kt`), réseau (`Online` : orbite et nuages ; `Source` : cache et délai entre deux demandes, à ne pas raccourcir)
-- `alerts/` : alertes de passage (`Alerts.plan` pose l'alarme, `ring` décide) ; `widget/` : widget Glance (`Plan` choisit, `Art` dessine, `refreshWidgets` après tout changement) ; `Link.kt` : ce qu'ouvrent widget et notifications ; `update/` : mise à jour in-app
+- `alerts/` : alertes de passage (`Alerts.plan` pose l'alarme, `ring` décide) ; `widget/` : widget Glance (`Plan` choisit, `Art` dessine, `refreshWidgets` après tout changement) ; `Link.kt` : ce qu'ouvrent widget et notifications ; `update/` : mise à jour in-app (`Updater` et ses `Stage`)
 - `tools/build_assets.py` : génère les données de `assets/`, à ne jamais éditer à la main ; décrit leur format
 - `io.github.cosinekitty.astronomy` : Astronomy Engine copié tel quel, à ne pas modifier
 
@@ -26,13 +26,14 @@ Paquets sous `com.karelisio.astre` (reste à créer : `update/`) :
 - Tout en français : textes dans `strings.xml` (langue par défaut), documents, commentaires.
 - Code simple, rendu riche : ponytail s'applique au code, jamais au visuel.
 - 120 images/s : aucune allocation dans la boucle de dessin (`SkyMeshTest` le vérifie), et l'horloge d'images n'invalide que le dessin.
-- Retours haptiques avec `HapticFeedbackConstants`.
+- Retours haptiques toujours par `View.feel` (`Haptics.kt`), avec `HapticFeedbackConstants`.
 - Respecter le réglage système « réduire les animations ».
 - Nuit rouge : uniquement du rouge sur noir. Hors Material, lire `LocalRedNight`. Fenêtre à part (panneau, dialogue) : y appeler `RedNightBars`. Sur le ciel : `OverSkyTheme`.
 - Chaque écran a ses captures Roborazzi (`captureVariants` dans `Capture.kt`) : obligatoires, à ne jamais retirer. Regarder les images après chaque changement visuel ; elles ne sont pas commitées.
 - La CI tourne sur JDK 17 : garder Robolectric sur le SDK 35 (36 et plus demandent le JDK 21).
 - `app/src/test/resources/` : valeurs publiées (JPL, SOFA, Skyfield, Vallado). Ne jamais les ajuster au code : un écart s'explique.
 - Lint bloquant : pas de baseline ni de désactivation globale.
+- Source ou bibliothèque ajoutée : une puce « Nom : détails » dans « Sources et licences » du README, que lit « À propos ».
 - Aucun `signingConfig` dans Gradle : la CI injecte la signature.
 - `.github/workflows/build.yml` n'est jamais renommé : son `run_number` est le `versionCode`.
 - Publier = changer `VERSION` et ajouter la section `## X.Y.Z` dans `CHANGELOG.md`, écrite pour l'utilisateur.

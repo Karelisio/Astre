@@ -3,9 +3,7 @@ package com.karelisio.astre.ui
 import android.Manifest
 import android.annotation.SuppressLint
 import android.animation.ValueAnimator
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
+import android.content.Context
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
@@ -52,6 +50,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -80,6 +79,7 @@ import com.karelisio.astre.data.Spot
 import com.karelisio.astre.data.locate
 import java.util.Locale
 import kotlin.math.abs
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -88,59 +88,76 @@ import kotlinx.coroutines.withContext
 /** Où en est « Ma position ». */
 internal enum class Locating { IDLE, SEARCHING, REFUSED, FAILED }
 
-/** Panneau du lieu : position du téléphone, ou ville cherchée hors ligne. `onSpot` reçoit le lieu choisi. */
+/** « Ma position », une fois autorisée. `onSpot` : le lieu trouvé. */
+internal class Locator(private val context: Context, private val scope: CoroutineScope, private val onSpot: (Spot) -> Unit) {
+    var state by mutableStateOf(Locating.IDLE)
+    private var search: Job? = null
+
+    @SuppressLint("MissingPermission") // appelée une fois l'autorisation accordée
+    fun search() {
+        state = Locating.SEARCHING
+        search = scope.launch {
+            val place = locate(context)
+            state = if (place == null) Locating.FAILED else Locating.IDLE
+            if (place != null) {
+                // Une ville voisine parle plus que des coordonnées.
+                val name = withContext(Dispatchers.Default) { Cities(context.assets.open("villes.bin")).nearest(place)?.name }
+                onSpot(Spot(name ?: place.coordinates(), place, measured = true))
+            }
+        }
+    }
+
+    /** Une ville choisie entre-temps l'emporte. */
+    fun cancel() {
+        search?.cancel()
+        if (state == Locating.SEARCHING) state = Locating.IDLE
+    }
+}
+
+@Composable
+internal fun rememberLocator(onSpot: (Spot) -> Unit): Locator {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val report by rememberUpdatedState(onSpot)
+    return remember { Locator(context, scope) { report(it) } }
+}
+
+/** Panneau du lieu : position du téléphone, ou ville cherchée hors ligne. `onSpot` reçoit le lieu choisi. `search` : ouvert sur la recherche. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PlaceSheet(spot: Spot?, onSpot: (Spot) -> Unit, onDismiss: () -> Unit) {
+internal fun PlaceSheet(spot: Spot?, onSpot: (Spot) -> Unit, onDismiss: () -> Unit, search: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sheet = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
-    var locating by remember { mutableStateOf(Locating.IDLE) }
     var query by rememberSaveable { mutableStateOf("") }
     val cities by produceState<Cities?>(null) { value = withContext(Dispatchers.Default) { Cities(context.assets.open("villes.bin")) } }
     val results by produceState<Answer<City>?>(null, query, cities) {
         val asked = query
         value = cities?.let { withContext(Dispatchers.Default) { Answer(asked, if (asked.isBlank()) it.all.asSequence().filter { city -> city.isFrench }.take(12).toList() else it.search(asked)) } }
     }
-    var location by remember { mutableStateOf<Job?>(null) }
 
     ModalBottomSheet(onDismiss, sheetState = sheet) {
         RedNightBars()
         val view = LocalView.current
         fun choose(spot: Spot) {
-            view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+            view.feel(HapticFeedbackConstants.CONFIRM)
             onSpot(spot)
             scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() }
         }
 
-        @SuppressLint("MissingPermission") // appelée une fois l'autorisation accordée
-        fun search() {
-            locating = Locating.SEARCHING
-            location = scope.launch {
-                val place = locate(context)
-                locating = if (place == null) Locating.FAILED else Locating.IDLE
-                if (place != null) {
-                    // Une ville voisine parle plus que des coordonnées.
-                    val name = withContext(Dispatchers.Default) { (cities ?: Cities(context.assets.open("villes.bin"))).nearest(place)?.name }
-                    choose(Spot(name ?: place.coordinates(), place, measured = true))
-                }
-            }
-        }
-
+        val locator = rememberLocator(::choose)
         val permission = rememberLauncherForActivityResult(RequestPermission()) { granted ->
-            if (granted) search() else locating = Locating.REFUSED
+            if (granted) locator.search() else locator.state = Locating.REFUSED
         }
         PlacePanel(
-            spot, query, onQuery = { query = it }, results, locating, ValueAnimator.areAnimatorsEnabled(),
+            spot, query, onQuery = { query = it }, results, locator.state, ValueAnimator.areAnimatorsEnabled(),
             onMine = { permission.launch(Manifest.permission.ACCESS_COARSE_LOCATION) },
             onCity = {
-                // La position cherchée arriverait trop tard, et prendrait la place de la ville.
-                location?.cancel()
+                locator.cancel()
                 choose(Spot(it.name, it.place, measured = false))
             },
-            onSettings = {
-                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
-            },
+            onSettings = { context.show(context.appSettings()) },
+            search,
         )
     }
 }
@@ -157,8 +174,9 @@ internal fun PlacePanel(
     onMine: () -> Unit,
     onCity: (City) -> Unit,
     onSettings: () -> Unit,
+    search: Boolean = false,
 ) {
-    var searching by rememberSaveable { mutableStateOf(spot != null || query.isNotEmpty()) }
+    var searching by rememberSaveable { mutableStateOf(search || spot != null || query.isNotEmpty()) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
         AnimatedContent(searching) { list ->
             if (list) {

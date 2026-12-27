@@ -2,6 +2,7 @@ package com.karelisio.astre
 
 import androidx.compose.runtime.Composable
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.karelisio.astre.sky.SkyAssets
 import com.karelisio.astre.ui.theme.AstreTheme
 import java.io.File
 import javax.imageio.ImageIO
@@ -10,6 +11,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+
+/** Long à charger : partagé par toutes les captures. */
+val TestAssets by lazy { SkyAssets(RuntimeEnvironment.getApplication()) }
 
 /** Téléphone simulé commun à toutes les captures. SDK 35 : le plus récent que Robolectric fait tourner sur le JDK 17 de la CI. */
 @RunWith(RobolectricTestRunner::class)

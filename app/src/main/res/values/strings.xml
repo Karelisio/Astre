@@ -39,6 +39,54 @@
     <string name="polar_night">Nuit polaire</string>
     <string name="arc_night">Coucher du Soleil à %1$s, lever à %2$s.</string>
     <string name="arc_moon">Lune au plus haut de la nuit à %1$s.</string>
+    <string name="search">Rechercher</string>
+    <string name="search_field">Planète, étoile, constellation</string>
+    <string name="search_now">Visible maintenant</string>
+    <string name="search_tonight">Dès la nuit tombée</string>
+    <string name="search_none">Rien de ce nom dans le ciel</string>
+    <string name="search_none_text">Essaie une planète, une étoile comme Véga, ou une constellation comme Orion.</string>
+
+    <string name="guide_me">Me guider</string>
+    <string name="guide_locked">Dans le viseur</string>
+    <string name="guide_below">Sous l\'horizon en ce moment</string>
+    <string name="guide_to_time">Voir le ciel de %1$s</string>
+    <string name="guide_never">Rien à voir cette nuit : la flèche montre où il se cache.</string>
+    <string name="guide_stop">Quitter le guidage</string>
+    <string name="guide_card">Ouvrir la fiche</string>
+
+    <string name="moment_rise">Lever</string>
+    <string name="moment_top">Au plus haut</string>
+    <string name="moment_best">Meilleur moment</string>
+    <string name="moment_set">Coucher</string>
+    <string name="moment_action">Voir le ciel à cette heure</string>
+    <string name="curve_description">Hauteur dans le ciel au fil de la nuit, jusqu\'à %1$d° à %2$s</string>
+    <string name="always_up">Ne se couche jamais ici : visible toutes les nuits de l\'année.</string>
+    <string name="never_up_text">La Terre fait écran. Il faudrait aller vers %1$d° de latitude %2$s.</string>
+    <string name="never_up_low">Le trajet frôle l\'horizon sans jamais le dépasser.</string>
+    <string name="north">nord</string>
+    <string name="south">sud</string>
+    <string name="hidden_star">Trop bas, ou levé seulement en plein jour. Reviens dans quelques mois.</string>
+    <string name="hidden_body">Trop bas, ou trop près du Soleil. Reviens dans quelques semaines.</string>
+    <string name="sun_warning">Ne le regarde jamais en face, et encore moins aux jumelles : tu perdrais la vue.</string>
+    <string name="moon_lit">Éclairée à %1$d %%. Prochaine étape : %2$s, %3$s.</string>
+    <string name="magnitude">Magnitude</string>
+    <string name="brightness_scale">Éclat proche de ce repère : %1$s</string>
+    <string name="scale_bright">Éclatant</string>
+    <string name="scale_faint">Très faible</string>
+    <string name="star_bigger">Environ %1$s fois plus large que le Soleil</string>
+    <string name="star_smaller">Environ %1$s fois plus petite que le Soleil</string>
+    <string name="star_same">À peu près la taille du Soleil</string>
+    <string name="star_estimate">Taille estimée d\'après sa couleur et son éclat.</string>
+    <string name="star_swallows">À la place du Soleil, elle engloutirait la Terre. Taille estimée d\'après sa couleur et son éclat.</string>
+    <string name="star_scale">L\'étoile et le Soleil dessinés à la même échelle</string>
+    <string name="star_home">Sa constellation</string>
+    <string name="main_stars">Ses étoiles les plus brillantes</string>
+    <string name="rank_famous">Une des plus faciles à reconnaître</string>
+    <string name="rank_known">À chercher avec un peu d\'habitude</string>
+    <string name="rank_faint">Discrète : il lui faut un ciel bien noir</string>
+    <string name="season">Au plus haut en soirée vers %1$s.</string>
+    <string name="latin_name">En latin : %1$s.</string>
+
     <string name="confirm">Valider</string>
     <string name="cancel">Annuler</string>
 </resources>

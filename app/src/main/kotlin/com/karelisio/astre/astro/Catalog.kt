@@ -46,6 +46,9 @@ class Catalog(open: (String) -> InputStream) {
     /** Couleur ARGB ; blanche si l'indice B-V est inconnu. */
     val color: IntArray
     val constellations: List<Constellation>
+
+    /** x, y, z du nom de chaque constellation à la suite : la direction où la regarder. */
+    val centers: FloatArray
     private val names: List<String>
 
     init {
@@ -59,6 +62,7 @@ class Catalog(open: (String) -> InputStream) {
         color = IntArray(size) { if (colorIndex[it].isNaN()) -1 else blackbodyColor(starTemperature(colorIndex[it])) }
         names = open("noms.txt").bufferedReader().useLines { it.toList() }
         constellations = open("constellations.txt").bufferedReader().useLines { rows -> rows.map(::parse).toList() }
+        centers = FloatArray(3 * constellations.size) { i -> constellations[i / 3].run { if (i % 3 == 0) x else if (i % 3 == 1) y else z } }
     }
 
     /** Nom propre en français, ou null. */

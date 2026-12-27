@@ -1,5 +1,15 @@
 # Nouveautés d'Astre
 
+## 0.3.0
+
+- Touche une étoile, une planète, la Lune ou une constellation : sa fiche s'ouvre avec son portrait, où la trouver, et sa nuit en une courbe. Touche une heure et le ciel y va.
+- Chaque astre a son portrait : la Lune avec sa vraie phase et ses mers à leur place, les anneaux de Saturne bien inclinés, la Tache rouge de Jupiter, et chaque étoile avec sa couleur et sa taille comparée au Soleil.
+- « Me guider » te mène à l'astre : une flèche, la distance en clair, et un viseur qui s'ouvre quand tu y es.
+- La recherche trouve les planètes, les étoiles et les constellations, même avec une faute de frappe. Avant de taper, elle te montre ce qui est visible en ce moment.
+- L'arc du temps fait voyager dans la nuit : glisse l'étoile, lance la lecture accélérée ou choisis une date.
+- Choisis ton lieu : ta position approximative ou une ville, sans connexion.
+- La nuit rouge passe tout l'écran en rouge sur noir, pour garder tes yeux habitués à l'obscurité.
+
 ## 0.2.0
 
 - Le ciel est là : lève ton téléphone et regarde les étoiles, les constellations, la Voie lactée, la Lune et les planètes, à leur place exacte et en temps réel.
@@ -7,7 +17,7 @@
 - Le ciel prend les couleurs de l'heure : plein jour, heure dorée, crépuscule, nuit noire.
 - Des montagnes et les points cardinaux posés sur l'horizon t'aident à te repérer.
 - Si la boussole manque de précision, Astre te montre le geste qui la corrige.
-- Pour l'instant, le ciel est toujours celui de Grenoble. Le choix de ton lieu arrive dans une prochaine version.
+- Dans cette version, le ciel est toujours celui de Grenoble. Le choix du lieu arrive avec la 0.3.0.
 
 ## 0.1.0
 

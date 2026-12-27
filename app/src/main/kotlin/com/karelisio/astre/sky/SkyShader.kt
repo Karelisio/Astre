@@ -7,7 +7,7 @@ import org.intellij.lang.annotations.Language
  * Couleurs linéaires jusqu'à la dernière étape. Directions : x est, y nord, z haut.
  */
 @Language("AGSL")
-internal const val SKY_SHADER = """
+internal const val SKY_SHADER = NOISE + ROCK + """
 uniform float2 center;
 uniform float scale;
 uniform float3x3 toSky;      // écran -> ciel
@@ -17,6 +17,7 @@ uniform float3 sunTint;
 uniform float sunRadius;
 uniform float3 moon;
 uniform float3 moonLight;    // de la Lune vers le Soleil
+uniform float3x3 moonFrame;    // ciel -> globe lunaire, par lignes : se multiplie à gauche
 uniform float3 moonTint;
 uniform float moonRadius;
 uniform float moonGlow;
@@ -27,8 +28,6 @@ uniform shader light;
 uniform shader relief;
 uniform shader milkyWay;
 
-const float PI = 3.14159265;
-
 float angle(float3 a, float3 b) { return 2.0 * asin(min(length(a - b) * 0.5, 1.0)); }
 
 float3 skyLight(float2 heading, float altitude) {
@@ -37,23 +36,6 @@ float3 skyLight(float2 heading, float altitude) {
     // Nuit : bleu profond, plus clair vers l'horizon.
     float low = 1.0 - clamp(altitude / 1.2, 0.0, 1.0);
     return air + mix(float3(0.0011, 0.0022, 0.0125), float3(0.0060, 0.0135, 0.0420), low * low * low);
-}
-
-float hash(float3 p) {
-    p = fract(p * 0.1031);
-    p += dot(p, p.zyx + 31.32);
-    return fract((p.x + p.y) * p.z);
-}
-
-float noise(float3 p) {
-    float3 i = floor(p);
-    float3 f = p - i;
-    f = f * f * (3.0 - 2.0 * f);
-    float4 a = mix(
-        float4(hash(i), hash(i + float3(0, 1, 0)), hash(i + float3(0, 0, 1)), hash(i + float3(0, 1, 1))),
-        float4(hash(i + float3(1, 0, 0)), hash(i + float3(1, 1, 0)), hash(i + float3(1, 0, 1)), hash(i + float3(1, 1, 1))), f.x);
-    float2 b = mix(a.xz, a.yw, f.y);
-    return mix(b.x, b.y, f.z);
 }
 
 half4 main(float2 p) {
@@ -96,8 +78,8 @@ half4 main(float2 p) {
     if (disc > 0.0) {
         float3 across = (d - moon * dot(d, moon)) / sin(moonRadius);
         float bulge = sqrt(max(1.0 - dot(across, across), 0.0));
-        float lit = smoothstep(-0.03, 0.16, dot(across - moon * bulge, moonLight));
-        float3 surface = moonColor * lit * (0.75 + 0.55 * bulge) + float3(0.011, 0.016, 0.026) * (0.4 + 0.6 * bulge);
+        float3 b = (across - moon * bulge) * moonFrame;
+        float3 surface = 6.5 * moonColor * rock(b, moonLight * moonFrame, bulge, 0.55) + groundAt(b) * float3(0.020, 0.029, 0.047) * (0.4 + 0.6 * bulge);
         // L'air éclairé est devant la Lune : sa part sombre prend la couleur du ciel.
         color += surface * disc;
     }

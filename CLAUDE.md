@@ -13,9 +13,9 @@ Utiliser le skill ponytail, niveau full
 
 Paquets sous `com.karelisio.astre` (existent : `astro/`, `data/`, `sky/`, `ui/`) :
 
-- `astro/` : calculs astronomiques, Kotlin pur sans Android. Directions en équatorial J2000, `Sky.matrix` les amène en x est, y nord, z haut
-- `sky/` : rendu du ciel et capteurs. `SkyState` porte l'heure (doigt, voyage animé, lecture), le lieu et la vue ; `Pilot` oriente `Viewpoint` (téléphone ou doigts) ; `SkyPainter` dessine le fond AGSL (`SkyShader`), puis `SkyMesh` et les noms
-- `ui/` : écrans, `TimeArcPanel` (arc du temps) ; `ui/theme/` : couleurs, police, nuit rouge
+- `astro/` : calculs astronomiques, Kotlin pur sans Android. `Target` : un astre ou une constellation ; `Course` : son trajet de la nuit. Directions en équatorial J2000, `Sky.matrix` les amène en x est, y nord, z haut
+- `sky/` : rendu du ciel et capteurs. `SkyState` porte l'heure (doigt, voyage animé, lecture), le lieu et la vue ; `Pilot` oriente `Viewpoint` (téléphone ou doigts) ; `SkyPainter` dessine le fond AGSL (`SkyShader`), puis `SkyMesh` et les noms ; `PortraitPainter` peint un astre, `Bearing` calcule la flèche du guidage
+- `ui/` : écrans, `TimeArcPanel` (arc du temps), `TargetSheet` (fiche), `SearchSheet`, `Guide` ; `ui/theme/` : couleurs, police, nuit rouge
 - `data/` : réglages (`SettingsStore`), villes hors ligne, position, recherche tolérante aux fautes (`Fuzzy.kt`)
 - `alerts/` : alertes ; `widget/` : widget d'écran d'accueil ; `update/` : mise à jour in-app
 - `tools/build_assets.py` : génère les données de `assets/`, à ne jamais éditer à la main ; décrit leur format

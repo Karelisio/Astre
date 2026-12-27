@@ -36,9 +36,9 @@
     "semantic_hash": ""
   },
   "app/src/test/kotlin/com/karelisio/astre/Capture.kt": {
-    "mtime": 1798341095.962927,
-    "seen": 1798341808.250528,
-    "ast_hash": "39cd9d33592266d1fd024d244179b3f8",
+    "mtime": 1798342602.2895036,
+    "seen": 1798344245.6091256,
+    "ast_hash": "496a2c6fb23e67f68e65231d4da09310",
     "semantic_hash": ""
   },
   "app/src/test/kotlin/com/karelisio/astre/IconTest.kt": {
@@ -66,21 +66,21 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1798339068.8246832,
-    "seen": 1798339534.6530125,
-    "ast_hash": "8dc829a21ee559f60fc3eaeee6831220",
+    "mtime": 1798343955.254592,
+    "seen": 1798344245.6091506,
+    "ast_hash": "1abfc7720f16ce350dad08be47d8416f",
     "semantic_hash": ""
   },
   "CLAUDE.md": {
-    "mtime": 1798341654.7230177,
-    "seen": 1798341808.2505474,
-    "ast_hash": "3fd7805f4326f20d0e33ceb865626fc8",
+    "mtime": 1798343955.2555604,
+    "seen": 1798344245.609152,
+    "ast_hash": "90f5e664445ad18b49c652b9a6146cd7",
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1798341829.9850414,
-    "seen": 1798341953.6871166,
-    "ast_hash": "e455d388efc186abfff2cb9c08ae533f",
+    "mtime": 1798343955.2552507,
+    "seen": 1798344245.609153,
+    "ast_hash": "34b051957bd82dadf0ab86dbec9d0b9a",
     "semantic_hash": ""
   },
   "app/src/main/assets/licences/Jost-OFL.txt": {
@@ -90,9 +90,9 @@
     "semantic_hash": ""
   },
   "app/src/main/kotlin/com/karelisio/astre/astro/Catalog.kt": {
-    "mtime": 1798337412.9222722,
-    "seen": 1798337695.1858444,
-    "ast_hash": "f41808f14e7f10b12813b6bb35e55818",
+    "mtime": 1798342421.3580515,
+    "seen": 1798344245.6090765,
+    "ast_hash": "194393f823527d154ff99957ba0e09f7",
     "semantic_hash": ""
   },
   "app/src/main/kotlin/com/karelisio/astre/astro/Directions.kt": {
@@ -102,15 +102,15 @@
     "semantic_hash": ""
   },
   "app/src/main/kotlin/com/karelisio/astre/astro/Events.kt": {
-    "mtime": 1798337506.778967,
-    "seen": 1798337695.1858475,
-    "ast_hash": "9bd9d1a85b1d68cef54ca65cba5bd6bc",
+    "mtime": 1798342904.5449183,
+    "seen": 1798344245.6090822,
+    "ast_hash": "1b37f341ba618ca1876c05ad58421f94",
     "semantic_hash": ""
   },
   "app/src/main/kotlin/com/karelisio/astre/astro/Sky.kt": {
-    "mtime": 1798337412.9230793,
-    "seen": 1798337695.1858482,
-    "ast_hash": "b23de18ba5e83276e07223c782861099",
+    "mtime": 1798342793.0612526,
+    "seen": 1798344245.6090832,
+    "ast_hash": "d6ccc43cb0947e3f9b44706d1470a833",
     "semantic_hash": ""
   },
   "app/src/main/kotlin/com/karelisio/astre/astro/StarColor.kt": {
@@ -144,14 +144,14 @@
     "semantic_hash": ""
   },
   "tools/build_assets.py": {
-    "mtime": 1798339985.115974,
-    "seen": 1798341808.2505455,
-    "ast_hash": "d5b6aa8631edc87e6ac3a8a8168e64be",
+    "mtime": 1798342439.8507276,
+    "seen": 1798344245.6091497,
+    "ast_hash": "cbfe6afddffcd27ff10fe6cc9c3f68ac",
     "semantic_hash": ""
   },
   "app/src/main/assets/constellations.txt": {
-    "mtime": 1798339989.3319857,
-    "seen": 1798341808.2505493,
+    "mtime": 1798342443.064676,
+    "seen": 1798344245.609154,
     "ast_hash": "fec016e332ea6dc195e10f80cb0bcf1c",
     "semantic_hash": ""
   },
@@ -174,14 +174,14 @@
     "semantic_hash": ""
   },
   "app/src/main/assets/noms.txt": {
-    "mtime": 1798339987.2648938,
-    "seen": 1798341808.2505546,
+    "mtime": 1798342441.3680336,
+    "seen": 1798344245.6091669,
     "ast_hash": "b3322b172b45641396ee065796b3afb0",
     "semantic_hash": ""
   },
   "app/src/main/assets/voie_lactee.webp": {
-    "mtime": 1798339992.9388363,
-    "seen": 1798341808.2505553,
+    "mtime": 1798342446.4188564,
+    "seen": 1798344245.609172,
     "ast_hash": "6d6e6a9add9ac9da73c55b25b36fa17e",
     "semantic_hash": ""
   },
@@ -204,9 +204,9 @@
     "semantic_hash": ""
   },
   "app/src/main/kotlin/com/karelisio/astre/sky/Labels.kt": {
-    "mtime": 1798338287.0427349,
-    "seen": 1798339534.6529796,
-    "ast_hash": "95a70dca87fbd3e0ac80f76c187d1c09",
+    "mtime": 1798342981.0807364,
+    "seen": 1798344245.609099,
+    "ast_hash": "29d36a568a5964ff16fa2285038075e4",
     "semantic_hash": ""
   },
   "app/src/main/kotlin/com/karelisio/astre/sky/OrientationFilter.kt": {
@@ -216,9 +216,9 @@
     "semantic_hash": ""
   },
   "app/src/main/kotlin/com/karelisio/astre/sky/Pilot.kt": {
-    "mtime": 1798340136.6044877,
-    "seen": 1798341808.2505124,
-    "ast_hash": "716f6395a89fde8798f1b0ec55393978",
+    "mtime": 1798343021.8015816,
+    "seen": 1798344245.609101,
+    "ast_hash": "211033ceec50137c91c344b10c5e7fb4",
     "semantic_hash": ""
   },
   "app/src/main/kotlin/com/karelisio/astre/sky/Quaternion.kt": {
@@ -234,33 +234,33 @@
     "semantic_hash": ""
   },
   "app/src/main/kotlin/com/karelisio/astre/sky/SkyMesh.kt": {
-    "mtime": 1798338728.1019952,
-    "seen": 1798339534.6529844,
-    "ast_hash": "951a746ed7bfe87d28996f656da7075c",
+    "mtime": 1798342981.0812285,
+    "seen": 1798344245.6091056,
+    "ast_hash": "4989fb78fcbd408a5bf54a699186e247",
     "semantic_hash": ""
   },
   "app/src/main/kotlin/com/karelisio/astre/sky/SkyPainter.kt": {
-    "mtime": 1798341165.7051892,
-    "seen": 1798341808.2505162,
-    "ast_hash": "52f44b044fd783b04d678c99a860a17d",
+    "mtime": 1798344284.4046028,
+    "seen": 1798344418.977482,
+    "ast_hash": "2abe9ed51a813ba7dfed991674f91137",
     "semantic_hash": ""
   },
   "app/src/main/kotlin/com/karelisio/astre/sky/SkyShader.kt": {
-    "mtime": 1798339249.5287344,
-    "seen": 1798339534.652986,
-    "ast_hash": "469ddba41d22fc1c040b6c96a6364b38",
+    "mtime": 1798342904.5337777,
+    "seen": 1798344245.6091077,
+    "ast_hash": "64bab98062d05c386a4463f7fb55f2da",
     "semantic_hash": ""
   },
   "app/src/main/kotlin/com/karelisio/astre/sky/SkyState.kt": {
-    "mtime": 1798340178.9968214,
-    "seen": 1798341808.250518,
-    "ast_hash": "b26974288f3a2988bac25d1d71ea96ff",
+    "mtime": 1798343671.6108706,
+    "seen": 1798344245.6091084,
+    "ast_hash": "01bf5fa492095a3057eb5e11ab18b8eb",
     "semantic_hash": ""
   },
   "app/src/main/kotlin/com/karelisio/astre/sky/Viewpoint.kt": {
-    "mtime": 1798340136.6042202,
-    "seen": 1798341808.2505188,
-    "ast_hash": "c0495086e350c2962ec5e3158f1e9b76",
+    "mtime": 1798343021.802346,
+    "seen": 1798344245.6091094,
+    "ast_hash": "b25c1c8f4e3a7beba25046b901f6ef0f",
     "semantic_hash": ""
   },
   "app/src/main/kotlin/com/karelisio/astre/ui/CalibrationCard.kt": {
@@ -270,21 +270,21 @@
     "semantic_hash": ""
   },
   "app/src/main/kotlin/com/karelisio/astre/ui/SkyScreen.kt": {
-    "mtime": 1798341829.9857411,
-    "seen": 1798341953.6870937,
-    "ast_hash": "f7b2d3f0f3cf99620ac1b8b86f88b1cd",
+    "mtime": 1798344113.359049,
+    "seen": 1798344245.6091187,
+    "ast_hash": "d7ca339e3b6bae9fafde7fe82064ea41",
     "semantic_hash": ""
   },
   "app/src/test/kotlin/com/karelisio/astre/SkyInteractionTest.kt": {
-    "mtime": 1798341540.371992,
-    "seen": 1798341808.2505305,
-    "ast_hash": "5c031b3206b4308a8ae1f4745aabfaea",
+    "mtime": 1798343798.2586439,
+    "seen": 1798344245.6091301,
+    "ast_hash": "dfd529bde5a0db89fbdcfe33ca89211d",
     "semantic_hash": ""
   },
   "app/src/test/kotlin/com/karelisio/astre/SkyScreenTest.kt": {
-    "mtime": 1798340515.5831718,
-    "seen": 1798341808.2505317,
-    "ast_hash": "7ad480c034767e65b00f7ea28fc0c0c4",
+    "mtime": 1798343354.9579394,
+    "seen": 1798344245.609131,
+    "ast_hash": "6d54eafc77408c66d4ded5a386fab35a",
     "semantic_hash": ""
   },
   "app/src/test/kotlin/com/karelisio/astre/sky/AtmosphereTest.kt": {
@@ -300,9 +300,9 @@
     "semantic_hash": ""
   },
   "app/src/test/kotlin/com/karelisio/astre/sky/SkyMeshTest.kt": {
-    "mtime": 1798338954.5352688,
-    "seen": 1798339534.653006,
-    "ast_hash": "4d4246a24e0fb477fe7bb22f39be45f7",
+    "mtime": 1798343847.2106423,
+    "seen": 1798344245.609143,
+    "ast_hash": "352d76ed0f4cf6587a7bbf1bb7208d7a",
     "semantic_hash": ""
   },
   "app/src/test/kotlin/com/karelisio/astre/sky/ViewpointTest.kt": {
@@ -366,9 +366,9 @@
     "semantic_hash": ""
   },
   "app/src/main/kotlin/com/karelisio/astre/ui/TimeArcPanel.kt": {
-    "mtime": 1798341088.1861558,
-    "seen": 1798341808.250524,
-    "ast_hash": "a904e48fb09566b5722bb1e7d3575557",
+    "mtime": 1798343240.0422761,
+    "seen": 1798344245.6091208,
+    "ast_hash": "dea8ef25dd4b9f96fa20f5a4054cec14",
     "semantic_hash": ""
   },
   "app/src/test/kotlin/com/karelisio/astre/PlacePanelTest.kt": {
@@ -399,6 +399,126 @@
     "mtime": 1798341829.9709456,
     "seen": 1798341953.687119,
     "ast_hash": "e361369efacf2abae2e6e7fe59e85bb3",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/com/karelisio/astre/astro/Course.kt": {
+    "mtime": 1798342904.5353584,
+    "seen": 1798344245.6090786,
+    "ast_hash": "b440d1d76eaee9d1cda24fc13f8cd333",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/com/karelisio/astre/astro/Target.kt": {
+    "mtime": 1798343703.878218,
+    "seen": 1798344245.609086,
+    "ast_hash": "33c317c006eab0a393248c526478705a",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/com/karelisio/astre/data/SkySearch.kt": {
+    "mtime": 1798342953.1915033,
+    "seen": 1798344245.6090937,
+    "ast_hash": "61eee1e5e4784e2725c83169ccfdce12",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/com/karelisio/astre/sky/Bearing.kt": {
+    "mtime": 1798342981.080505,
+    "seen": 1798344245.609096,
+    "ast_hash": "67af63c0181670370ac8a39e6d2597d0",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/com/karelisio/astre/sky/Portrait.kt": {
+    "mtime": 1798342764.688029,
+    "seen": 1798344245.6091018,
+    "ast_hash": "60eb2bdd10d53fe28c03c800a4427c8c",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/com/karelisio/astre/sky/PortraitShaders.kt": {
+    "mtime": 1798343582.2257817,
+    "seen": 1798344245.6091025,
+    "ast_hash": "b026c27edaa10572e5b0a5fbe96cd5b6",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/com/karelisio/astre/ui/Guide.kt": {
+    "mtime": 1798344113.354326,
+    "seen": 1798344245.6091123,
+    "ast_hash": "227e2c7e30570083ab3821fcaf007d9b",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/com/karelisio/astre/ui/HeightCurve.kt": {
+    "mtime": 1798343847.2104082,
+    "seen": 1798344245.6091137,
+    "ast_hash": "3e555b0043ddca97d213e295e61ee7f7",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/com/karelisio/astre/ui/Portrait.kt": {
+    "mtime": 1798343147.1990662,
+    "seen": 1798344245.609116,
+    "ast_hash": "f984628f0faa2ed1edfede931da05c94",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/com/karelisio/astre/ui/SearchSheet.kt": {
+    "mtime": 1798344113.3565404,
+    "seen": 1798344245.609118,
+    "ast_hash": "c37de24099351f1675350fd4febcc231",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/com/karelisio/astre/ui/TargetSheet.kt": {
+    "mtime": 1798343703.8786488,
+    "seen": 1798344245.6091194,
+    "ast_hash": "050bbd4c4760c454d16e0579e3d8b0fd",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/com/karelisio/astre/ui/Words.kt": {
+    "mtime": 1798343671.6112022,
+    "seen": 1798344245.6091216,
+    "ast_hash": "8f7ae90d257712d1fb0a33cb77c71254",
+    "semantic_hash": ""
+  },
+  "app/src/test/kotlin/com/karelisio/astre/PortraitTest.kt": {
+    "mtime": 1798344263.558796,
+    "seen": 1798344418.9775057,
+    "ast_hash": "6996778d80226b629a9bc41b63e73540",
+    "semantic_hash": ""
+  },
+  "app/src/test/kotlin/com/karelisio/astre/TargetScreenTest.kt": {
+    "mtime": 1798343582.2328951,
+    "seen": 1798344245.6091318,
+    "ast_hash": "f5d86d97c7cbebafcb1f21bae88df845",
+    "semantic_hash": ""
+  },
+  "app/src/test/kotlin/com/karelisio/astre/astro/TargetTest.kt": {
+    "mtime": 1798342981.0802066,
+    "seen": 1798344245.6091366,
+    "ast_hash": "bcf3cb4586018bab6e517071a16dd5f5",
+    "semantic_hash": ""
+  },
+  "app/src/test/kotlin/com/karelisio/astre/data/SkySearchTest.kt": {
+    "mtime": 1798342953.1927931,
+    "seen": 1798344245.6091392,
+    "ast_hash": "2f10d78d222dc609a78e18df04c688be",
+    "semantic_hash": ""
+  },
+  "app/src/test/kotlin/com/karelisio/astre/sky/BearingTest.kt": {
+    "mtime": 1798342953.195082,
+    "seen": 1798344245.6091409,
+    "ast_hash": "903a51decb11fafb719e9d3fd548afb3",
+    "semantic_hash": ""
+  },
+  "app/src/main/assets/lune.webp": {
+    "mtime": 1798342448.9588566,
+    "seen": 1798344245.6091678,
+    "ast_hash": "50acd52f1ba1939bd7d8f14bb23352dc",
+    "semantic_hash": ""
+  },
+  "app/src/main/assets/mars.webp": {
+    "mtime": 1798342449.2068565,
+    "seen": 1798344245.609169,
+    "ast_hash": "3c1c4761298c40293afcba44b53480e6",
+    "semantic_hash": ""
+  },
+  "app/src/main/assets/mercure.webp": {
+    "mtime": 1798342449.4908564,
+    "seen": 1798344245.6091712,
+    "ast_hash": "78743735a71e503700a2a5008c39f464",
     "semantic_hash": ""
   }
 }

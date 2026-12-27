@@ -10,6 +10,7 @@ class Labels(count: Int, private val margin: Float, private val animate: Boolean
     private val shown = FloatArray(count)
     private val lastFrame = IntArray(count) { -2 }
     private val boxes = FloatArray(4 * 160)
+    private val owners = IntArray(boxes.size / 4)
     private var size = 0
     private var frame = 0
     private var ease = 1f
@@ -21,8 +22,9 @@ class Labels(count: Int, private val margin: Float, private val animate: Boolean
     }
 
     /** Zone interdite aux noms qui suivent. */
-    fun reserve(left: Float, top: Float, right: Float, bottom: Float) {
+    fun reserve(left: Float, top: Float, right: Float, bottom: Float, owner: Int = -1) {
         if (size == boxes.size) return
+        owners[size / 4] = owner
         boxes[size++] = left
         boxes[size++] = top
         boxes[size++] = right
@@ -35,9 +37,18 @@ class Labels(count: Int, private val margin: Float, private val animate: Boolean
         lastFrame[id] = frame
         val slack = if (shown[id] > .05f) -margin else margin
         val free = wanted > 0 && size < boxes.size && isFree(left - slack, top - slack, right + slack, bottom + slack)
-        if (free) reserve(left, top, right, bottom)
+        if (free) reserve(left, top, right, bottom, id)
         shown[id] += ((if (free) wanted else 0f) - shown[id]) * ease
         return shown[id]
+    }
+
+    /** Le nom affiché sous ce point, ou -1. */
+    fun at(x: Float, y: Float): Int {
+        for (i in 0 until size step 4) {
+            val hit = x > boxes[i] - margin && x < boxes[i + 2] + margin && y > boxes[i + 1] - margin && y < boxes[i + 3] + margin
+            if (hit && owners[i / 4] >= 0 && shown[owners[i / 4]] > .1f) return owners[i / 4]
+        }
+        return -1
     }
 
     private fun isFree(left: Float, top: Float, right: Float, bottom: Float): Boolean {

@@ -7,18 +7,29 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import com.karelisio.astre.astro.Catalog
+import com.karelisio.astre.astro.Course
 import com.karelisio.astre.astro.Place
+import com.karelisio.astre.astro.SolarBody
+import com.karelisio.astre.astro.Target
 import com.karelisio.astre.astro.constellationAt
+import com.karelisio.astre.astro.course
 import com.karelisio.astre.astro.describeDirection
 import com.karelisio.astre.astro.timeArc
+import com.karelisio.astre.astro.vectors
 import java.time.Instant
 import java.util.function.LongSupplier
 import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.asin
+import kotlin.math.atan2
 import kotlin.math.exp
 import kotlin.math.ln
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -90,11 +101,108 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
     var aim by mutableStateOf(describeAim())
         private set
 
+    /** Astre choisi : sa fiche est ouverte, ou l'on est guidé vers lui. */
+    var selection by mutableStateOf<Target?>(null)
+        private set
+    var guiding by mutableStateOf(false)
+        private set
+
+    /** Par où aller vers l'astre choisi. À jour à chaque image, à lire dans la phase de dessin. */
+    val bearing = Bearing()
+
+    /** Trajet de l'astre choisi cette nuit ; celui d'un autre astre tant que le calcul n'est pas fini. */
+    var course by mutableStateOf<Course?>(null)
+        private set
+
+    /** Pendant le guidage, vrai quand l'astre est dans le viseur. */
+    var locked by mutableStateOf(false)
+        private set
+
+    /** [bearing] en clair, à lire et, par grands paliers, à annoncer. */
+    var way by mutableStateOf("")
+        private set
+    var spokenWay by mutableStateOf("")
+        private set
+
+    /** Hauteur de l'écran où garder l'astre choisi, en part de la hauteur : au-dessus de sa fiche. */
+    var holdAt = .5f
+
+    /** Champ à retrouver avant un long vol : trop zoomé, le ciel défilerait sans rien montrer. */
+    private var wantedField = Float.NaN
+    private val direction = FloatArray(3)
+
+    fun select(target: Target?) {
+        selection = target
+        guiding = false
+        locked = false
+        chase()
+    }
+
+    /** Guide vers l'astre choisi : par une flèche si le téléphone tient la vue, sinon en y volant. */
+    fun guide() {
+        guiding = true
+        chase()
+        point()
+        describeWay()
+    }
+
+    /** Referme le guidage et revient à la fiche. */
+    fun stopGuiding() {
+        guiding = false
+        locked = false
+        chase()
+    }
+
+    private fun chase() {
+        pilot.chasing = selection != null && !pilot.following
+        wantedField = Float.NaN
+        if (!pilot.chasing) return
+        point()
+        val target = selection
+        if (target is Target.Figure) wantedField = assets.catalog.fieldOf(target.index)
+        else if (view.field < WIDE_ENOUGH && bearing.distance > view.field / 2) wantedField = WIDE_ENOUGH
+        if (!animate) hold(0f)
+    }
+
+    /** Met [bearing] à jour. */
+    private fun point() {
+        val target = selection ?: return
+        val sky = ephemeris.sky
+        sky.orient(epochMillis, shownPlace)
+        val m = sky.matrix
+        val v = target.vectors(assets.catalog, sky)
+        val i = 3 * target.index
+        for (row in 0 until 3) direction[row] = m[3 * row] * v[i] + m[3 * row + 1] * v[i + 1] + m[3 * row + 2] * v[i + 2]
+        bearing.aim(view.axes, direction[0], direction[1], direction[2])
+    }
+
+    private fun hold(seconds: Float) {
+        if (!wantedField.isNaN()) {
+            view.field += (wantedField - view.field) * if (animate) 1 - exp(-5 * seconds) else 1f
+            if (abs(view.field - wantedField) < .3f) wantedField = Float.NaN
+        }
+        pilot.chase(
+            atan2(direction[0], direction[1]) * DEGREES, asin(direction[2].coerceIn(-1f, 1f)) * DEGREES,
+            view.height * if (guiding) .5f else if (selection is Target.Figure) .72f * holdAt else holdAt, seconds,
+        )
+    }
+
+    private fun describeWay() {
+        way = bearing.words()
+        spokenWay = bearing.words(coarse = true)
+    }
+
     /** Amène le temps affiché sur un instant, au rythme du doigt. */
     fun seek(epochMillis: Long) = pullTo(epochMillis - now, 26.0)
 
     /** Voyage continu jusqu'à un instant, en une seconde et demie au plus, même à des années de là. */
     fun travelTo(epochMillis: Long) = travel(epochMillis - now)
+
+    /** Voyage jusqu'à un moment de l'astre choisi (null : maintenant), que la vue garde devant elle si le téléphone ne la tient pas. */
+    fun travelToMoment(epochMillis: Long?) {
+        if (epochMillis == null) returnToNow() else travelTo(epochMillis)
+        chase()
+    }
 
     fun returnToNow() = travel(0)
 
@@ -162,6 +270,14 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
         }
     }
 
+    /** Tient [course] à jour tant qu'on l'attend. */
+    suspend fun refreshCourse() = snapshotFlow {
+        // Le jour du Soleil dépend de l'heure ; la nuit des autres, de l'arc seulement.
+        selection?.let { Triple(it, arc, if (it == Target.Body(SolarBody.SUN)) minute / 30 else 0) }
+    }.collectLatest { key ->
+        if (key != null) course = withContext(Dispatchers.Default) { course(key.first, assets.catalog, key.second, epochMillis) }
+    }
+
     /** Avance d'une image. `phone` : voir [Compass.orientation]. */
     fun advance(nanos: Long, phone: FloatArray?) {
         val seconds = elapsed(nanos)
@@ -185,6 +301,14 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
             shownPlace = if (journey == 1f) place
             else Place(departure.latitude + (place.latitude - departure.latitude) * t, departure.longitude + east * t)
         }
+        if (selection != null) {
+            point()
+            if (pilot.chasing) {
+                hold(seconds)
+                point()
+            }
+            if (guiding) locked = bearing.distance < lockAngle(view.field, locked)
+        }
         minute = epochMillis.floorDiv(60_000L)
         frameNanos = nanos
     }
@@ -194,6 +318,7 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
 
     fun updateAim() {
         aim = describeAim()
+        if (guiding) describeWay()
     }
 
     private fun describeAim(): Aim {
@@ -210,7 +335,19 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
         )
     }
 
+    /** Champ qui montre toute une constellation au-dessus de sa fiche. */
+    private fun Catalog.fieldOf(constellation: Int): Float {
+        var least = 1f
+        for (line in constellations[constellation].lines) for (star in line) {
+            var along = 0f
+            for (k in 0 until 3) along += directions[3 * star + k] * centers[3 * constellation + k]
+            least = min(least, along)
+        }
+        return (acos(least) * DEGREES * 5).coerceIn(40f, 100f)
+    }
+
     private companion object {
         const val DAY = 86_400_000.0
+        const val WIDE_ENOUGH = 60f
     }
 }

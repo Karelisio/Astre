@@ -1,5 +1,6 @@
 package com.karelisio.astre.sky
 
+import com.karelisio.astre.astro.Sky
 import kotlin.math.PI
 import kotlin.math.asin
 import kotlin.math.atan2
@@ -86,6 +87,15 @@ class Viewpoint {
         x = centerX + k * (axes[0] * east + axes[1] * north + axes[2] * up)
         y = centerY - k * (axes[3] * east + axes[4] * north + axes[5] * up)
         return true
+    }
+
+    /** Même chose pour le vecteur `index` d'un tableau équatorial J2000. */
+    fun project(sky: Sky, vectors: FloatArray, index: Int): Boolean {
+        val m = sky.matrix
+        val x = vectors[3 * index]
+        val y = vectors[3 * index + 1]
+        val z = vectors[3 * index + 2]
+        return project(m[0] * x + m[1] * y + m[2] * z, m[3] * x + m[4] * y + m[5] * z, m[6] * x + m[7] * y + m[8] * z)
     }
 
     /** Direction du ciel (est, nord, haut) sous un point de l'écran. */

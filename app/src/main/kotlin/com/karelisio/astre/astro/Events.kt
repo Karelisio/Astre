@@ -131,10 +131,10 @@ private fun sunCrossing(direction: Direction, altitude: Double, midnight: Time, 
 class Sighting(val instant: Instant, val altitude: Float, val azimuth: Float)
 
 /** Sous cette hauteur, la brume et les toits cachent tout. */
-private const val LOWEST_SIGHTING = 3f
+internal const val LOWEST_SIGHTING = 3f
 
 /** Hauteur du Soleil sous laquelle le ciel est assez sombre pour voir à l'œil nu un astre de cette magnitude. */
-private fun darkEnough(magnitude: Float): Double = when {
+internal fun darkEnough(magnitude: Float): Double = when {
     magnitude < -3 -> -0.8 // Lune, Vénus : dès le coucher du Soleil
     magnitude < 1.5 -> -6.0 // étoiles les plus brillantes : fin du crépuscule civil
     magnitude < 4 -> -12.0
@@ -197,7 +197,7 @@ fun moonPhase(elongation: Float): MoonPhase {
 fun nextMoonPhase(instant: Instant): Pair<MoonPhase, Instant> =
     searchMoonQuarter(instant.toTime()).let { MoonPhase.entries[2 * it.quarter] to it.time.toInstant() }
 
-private fun SolarBody.position(time: Time, observer: Observer): Topocentric =
+internal fun SolarBody.position(time: Time, observer: Observer): Topocentric =
     equator(engine, time, observer, EquatorEpoch.OfDate, Aberration.Corrected)
         .let { horizon(time, observer, it.ra, it.dec, Refraction.None) }
 

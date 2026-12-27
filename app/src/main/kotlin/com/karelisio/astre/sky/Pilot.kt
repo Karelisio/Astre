@@ -33,6 +33,18 @@ class Pilot(private val view: Viewpoint, animate: Boolean = true) {
     private var blend = 0f
     private var blendSpeed = 0f
 
+    /** Vrai tant que la vue vole vers un astre ou le garde, par [chase] ; le doigt la reprend. Le remettre à vrai relance le vol. */
+    var chasing = false
+        set(value) {
+            field = value
+            chasedY = Float.NaN
+        }
+    private var chasedY = Float.NaN
+    private var gapAzimuth = 0f
+    private var gapAltitude = 0f
+    private var gapAzimuthSpeed = 0f
+    private var gapAltitudeSpeed = 0f
+
     private val orientation = FloatArray(4)
     private val touched = FloatArray(3)
 
@@ -43,6 +55,7 @@ class Pilot(private val view: Viewpoint, animate: Boolean = true) {
     /** Vise une direction, en degrés, et quitte le suivi. */
     fun look(azimuth: Float, altitude: Float, roll: Float = 0f) {
         following = false
+        chasing = false
         this.azimuth = azimuth
         this.altitude = altitude
         this.roll = roll
@@ -57,6 +70,7 @@ class Pilot(private val view: Viewpoint, animate: Boolean = true) {
         orientation.copyInto(departure)
         blend = if (animate) 1f else 0f
         blendSpeed = 0f
+        chasing = false
         following = true
     }
 
@@ -65,6 +79,7 @@ class Pilot(private val view: Viewpoint, animate: Boolean = true) {
         if (following) look(view.azimuth, view.altitude, view.roll)
         speedX = 0f
         speedY = 0f
+        chasing = false
         view.unproject(fromX, fromY, touched)
         view.field /= zoom
         // Le même point sur un écran déjà redressé.
@@ -76,6 +91,36 @@ class Pilot(private val view: Viewpoint, animate: Boolean = true) {
         val levelY = view.centerY + dy * c - dx * s
         altitude = view.altitudeToPlace(asin(touched[2].coerceIn(-1f, 1f)) * DEGREES, levelX, levelY).coerceIn(-89f, 89f)
         azimuth = atan2(touched[0], touched[1]) * DEGREES - view.azimuthOffset(altitude, levelX, levelY)
+        orientManually()
+    }
+
+    /**
+     * Vole jusqu'à une direction du ciel, en degrés, puis la garde au milieu de l'écran, à la hauteur `y` en pixels. À appeler à
+     * chaque image tant que [chasing] ; `y` et la direction peuvent bouger en route.
+     */
+    fun chase(azimuth: Float, altitude: Float, y: Float, seconds: Float) {
+        val aim = view.altitudeToPlace(altitude, view.centerX, y).coerceIn(-89f, 89f)
+        if (y != chasedY) {
+            if (chasedY.isNaN()) {
+                gapAzimuthSpeed = 0f
+                gapAltitudeSpeed = 0f
+            }
+            chasedY = y
+            gapAzimuth = if (animate) turn(this.azimuth - azimuth) else 0f
+            gapAltitude = if (animate) this.altitude - aim else 0f
+            speedX = 0f
+            speedY = 0f
+        }
+        // Même ressort que le retour vers le téléphone, sur chaque angle : l'horizon reste droit en route.
+        val decay = exp(-FLIGHT * seconds)
+        val azimuthPush = (gapAzimuthSpeed + FLIGHT * gapAzimuth) * seconds
+        gapAzimuthSpeed = (gapAzimuthSpeed - FLIGHT * azimuthPush) * decay
+        gapAzimuth = (gapAzimuth + azimuthPush) * decay
+        val altitudePush = (gapAltitudeSpeed + FLIGHT * gapAltitude) * seconds
+        gapAltitudeSpeed = (gapAltitudeSpeed - FLIGHT * altitudePush) * decay
+        gapAltitude = (gapAltitude + altitudePush) * decay
+        this.azimuth = azimuth + gapAzimuth
+        this.altitude = aim + gapAltitude
         orientManually()
     }
 
@@ -125,6 +170,7 @@ class Pilot(private val view: Viewpoint, animate: Boolean = true) {
 
     private companion object {
         const val SPRING = 7f
+        const val FLIGHT = 4.5f
         const val GLIDE_SECONDS = .32f
         const val LEVEL_SECONDS = .09f
     }

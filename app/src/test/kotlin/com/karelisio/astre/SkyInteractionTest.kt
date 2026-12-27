@@ -1,5 +1,6 @@
 package com.karelisio.astre
 
+import android.graphics.Picture
 import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.os.Looper
@@ -17,8 +18,13 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.AnnotatedString
 import com.karelisio.astre.astro.Grenoble
 import com.karelisio.astre.astro.Sky
+import com.karelisio.astre.astro.SolarBody
+import com.karelisio.astre.astro.Target
+import com.karelisio.astre.astro.name
+import com.karelisio.astre.astro.vectors
 import com.karelisio.astre.data.Settings
 import com.karelisio.astre.data.SettingsStore
 import com.karelisio.astre.sky.Compass
@@ -29,6 +35,7 @@ import com.karelisio.astre.ui.SkyScreen
 import com.karelisio.astre.ui.theme.AstreTheme
 import java.time.Duration
 import java.time.Instant
+import java.util.function.LongSupplier
 import kotlin.math.abs
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -228,6 +235,102 @@ class SkyInteractionTest : CaptureTest() {
         window.touch(MotionEvent.ACTION_UP, Offset(700f, 1000f))
         assertTrue("${state.view.azimuth} au lieu de $azimuth", state.view.azimuth < azimuth - 5)
         assertEquals(0L, state.shift)
+    }
+
+    /** Robolectric ne dessine pas de lui-même, or on ne touche que ce qui est à l'écran. */
+    private fun Window.drawOnce() {
+        val picture = Picture()
+        decorView.draw(picture.beginRecording(decorView.width, decorView.height))
+        picture.endRecording()
+    }
+
+    private fun nightSky(): SkyState {
+        val now = Instant.parse("2027-01-15T21:30:00Z").toEpochMilli()
+        return SkyState(TestAssets, Grenoble, clock = LongSupplier { now })
+    }
+
+    @Test
+    fun `toucher un astre ouvre sa fiche, puis guide, le retour defait dans l'ordre`() {
+        val state = nightSky()
+        val activity = open()
+        val window = activity.get().window
+        val back = activity.get().onBackPressedDispatcher
+        activity.get().setContent { AstreTheme { SkyScreen(state, Compass(app), null, {}, {}) } }
+        app.resources.displayMetrics.run { state.view.resize(widthPixels.toFloat(), heightPixels.toFloat()) }
+        window.center("Rechercher")
+        val jupiter = Target.Body(SolarBody.JUPITER)
+        val sky = state.ephemeris.sky
+        state.pilot.look(sky.azimuth(sky.directions, jupiter.index) - 8, 25f)
+        idle(100)
+        fun at(target: Target): Offset {
+            val sky = state.ephemeris.sky
+            assertTrue(state.view.project(sky, target.vectors(TestAssets.catalog, sky), target.index))
+            return Offset(state.view.x, state.view.y)
+        }
+
+        // À côté, mais assez près.
+        window.drawOnce()
+        window.tap(at(jupiter) + Offset(20f, 25f))
+        assertEquals(jupiter, state.selection)
+        window.center("Me guider")
+        await("trajet") { state.course?.target == jupiter }
+        // Le ciel glisse pour garder l'astre au-dessus de la fiche.
+        idle(3000)
+        assertEquals(state.view.width / 2, at(jupiter).x, 6f)
+        assertEquals(state.view.height * state.holdAt, at(jupiter).y, 6f)
+
+        // Toucher une heure y emmène le ciel.
+        await("heures") { window.find("Au plus haut") != null }
+        window.find("Au plus haut")!!.config[SemanticsActions.OnClick].action!!.invoke()
+        idle(2500)
+        assertEquals(state.course!!.passage.culmination.toEpochMilli(), state.epochMillis)
+        assertEquals(state.view.width / 2, at(jupiter).x, 6f)
+
+        window.find("Me guider")!!.config[SemanticsActions.OnClick].action!!.invoke()
+        await("verrouillé") { state.locked }
+        await("annonce") { window.find("Jupiter, Dans le viseur") != null }
+        back.onBackPressed()
+        idle(1500)
+        assertFalse(state.guiding)
+        assertEquals(jupiter, state.selection)
+        back.onBackPressed()
+        idle(1500)
+        assertEquals(null, state.selection)
+
+        // Le vide referme.
+        window.drawOnce()
+        window.tap(at(jupiter))
+        assertEquals(jupiter, state.selection)
+        idle(2500)
+        window.drawOnce()
+        window.tap(at(jupiter) + Offset(-330f, 90f))
+        assertEquals(null, state.selection)
+    }
+
+    @Test
+    fun `chercher une etoile, puis la viser`() {
+        val state = nightSky()
+        val activity = open()
+        val window = activity.get().window
+        activity.get().setContent { AstreTheme { SkyScreen(state, Compass(app), null, {}, {}) } }
+        app.resources.displayMetrics.run { state.view.resize(widthPixels.toFloat(), heightPixels.toFloat()) }
+        window.tap(window.center("Rechercher"))
+        await("panneau") { ShadowDialog.getLatestDialog()?.window?.find("Visible maintenant") != null }
+        val sheet = ShadowDialog.getLatestDialog().window!!
+        fun type(text: String) = sheet.decorView.roots().flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true) }
+            .firstNotNullOf { it.config.getOrNull(SemanticsActions.SetText) }.action!!.invoke(AnnotatedString(text))
+        type("zzxqk")
+        await("rien") { sheet.find("Rien de ce nom dans le ciel") != null }
+        type("betelgeuze")
+        await("résultat") { sheet.find("Bételgeuse") != null }
+        sheet.find("Bételgeuse")!!.config[SemanticsActions.OnClick].action!!.invoke()
+        await("fiche") { window.find("Me guider") != null }
+        assertEquals("Bételgeuse", state.selection?.name(TestAssets.catalog))
+        window.find("Me guider")!!.config[SemanticsActions.OnClick].action!!.invoke()
+        await("verrouillé") { state.locked }
+        window.find("Quitter le guidage")!!.config[SemanticsActions.OnClick].action!!.invoke()
+        assertEquals(null, state.selection)
+        assertFalse(state.guiding)
     }
 
     @Test

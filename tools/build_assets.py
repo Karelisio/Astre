@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Génère app/src/main/assets/ à partir de HYG v4.1, de d3-celestial et de GeoNames. Déterministe à version de Pillow égale.
+"""Génère app/src/main/assets/ à partir de HYG v4.1, de d3-celestial, de GeoNames et de Stellarium. Déterministe à version de Pillow égale.
 
 Usage : python3 -I tools/build_assets.py [dossier]
-Le dossier contient hyg.csv, constellations.json, constellations.lines.json, mw.json et cities500.json (tiré du paquet PyPI
-geonamescache 3.0.2) ; sans lui, ils sont téléchargés.
-Seule dépendance : Pillow, pour la Voie lactée.
+Le dossier contient hyg.csv, constellations.json, constellations.lines.json, mw.json, cities500.json (tiré du paquet PyPI
+geonamescache 3.0.2), moon.png, mars.png et mercury.png ; sans lui, ils sont téléchargés.
+Seule dépendance : Pillow, pour les images.
 
 Fichiers produits (gros-boutistes, lus par Catalog.kt) :
 - etoiles.bin : nombre N (int32), puis par colonnes : N x (x, y, z) float32 (vecteur unitaire équatorial J2000,
@@ -19,6 +19,8 @@ Fichiers produits (gros-boutistes, lus par Catalog.kt) :
 - villes.bin : texte compressé par gzip (lu par Cities.kt), une ville par ligne, par population décroissante : nom français,
   pays sur deux lettres suivi en France du code de région, latitude et longitude en centièmes de degré, autre nom ou vide,
   grande ville proche pour départager deux homonymes d'une même région ou vide ; séparés par des tabulations.
+- lune.webp, mars.webp, mercure.webp : couleur du sol, équirectangulaire. Méridien d'origine au milieu, est vers la droite,
+  nord en haut.
 """
 import array
 import collections
@@ -49,6 +51,10 @@ MAX_MAGNITUDE = 6.5
 YEARS = 26.5  # de J2000 à 2026.5
 UNKNOWN_DISTANCE = 100000  # valeur de remplissage de HYG
 TOLERANCE = 0.05  # degrés, entre un sommet de tracé et son étoile
+
+STELLARIUM = "https://raw.githubusercontent.com/Stellarium/stellarium/v25.3/textures/"
+GLOBES = {"moon.png": ("lune.webp", 1024, 80), "mars.png": ("mars.webp", 512, 88), "mercury.png": ("mercure.webp", 512, 88)}
+SOURCES.update((name, STELLARIUM + name) for name in GLOBES)
 
 GREEK = dict(zip(
     "Alp Bet Gam Del Eps Zet Eta The Iot Kap Lam Mu Nu Xi Omi Pi Rho Sig Tau Ups Phi Chi Psi Ome".split(),
@@ -363,15 +369,24 @@ def distance(a, b):
     return math.hypot(a[0] - b[0], (a[1] - b[1]) * math.cos(math.radians(a[0]))) * 111.2
 
 
+def build_globes(load):
+    for source, (name, width, quality) in GLOBES.items():
+        image = Image.open(io.BytesIO(load(source))).convert("RGB").resize((width, width // 2), Image.Resampling.LANCZOS)
+        image.save(ASSETS / name, "WEBP", quality=quality, method=6)
+
+
 def main():
-    def read(name):
+    def load(name):
         if len(sys.argv) > 1:
-            return (Path(sys.argv[1]) / name).read_text(encoding="utf-8")
+            return (Path(sys.argv[1]) / name).read_bytes()
         with urllib.request.urlopen(SOURCES[name], timeout=120) as response:
             data = response.read()
         if SOURCES[name].endswith(".whl"):
             data = zipfile.ZipFile(io.BytesIO(data)).read("geonamescache/data/" + name)
-        return data.decode("utf-8")
+        return data
+
+    def read(name):
+        return load(name).decode("utf-8")
 
     # Le Serpent est en deux parties : la première, la Tête, donne la place du nom.
     features = {}
@@ -382,7 +397,8 @@ def main():
     build_constellations(features, json.loads(read("constellations.lines.json")), stars)
     build_milky_way(json.loads(read("mw.json")))
     build_cities(json.loads(read("cities500.json")))
-    for name in ("etoiles.bin", "noms.txt", "constellations.txt", "voie_lactee.webp", "villes.bin"):
+    build_globes(load)
+    for name in ("etoiles.bin", "noms.txt", "constellations.txt", "voie_lactee.webp", "villes.bin", *(name for name, _, _ in GLOBES.values())):
         print(f"{name} : {(ASSETS / name).stat().st_size} octets")
 
 

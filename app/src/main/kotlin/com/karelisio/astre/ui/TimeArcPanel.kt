@@ -101,7 +101,7 @@ private val YearFormat = DateTimeFormatter.ofPattern("EEE d MMMM yyyy", Locale.F
 
 /** Heures et dates dans le fuseau du téléphone. */
 internal fun local(epochMillis: Long): ZonedDateTime = Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault())
-private fun Long.asHour(): String = local(this).format(HourFormat)
+internal fun Long.asHour(): String = local(this).format(HourFormat)
 
 /** La courbe sur l'écran : un arc de cercle, où la fraction avance à pas constant. En pixels. */
 internal class ArcShape(width: Float, private val inset: Float, val top: Float, rise: Float) {

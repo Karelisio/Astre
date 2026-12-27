@@ -1,8 +1,10 @@
 package com.karelisio.astre.sky
 
 import com.karelisio.astre.astro.Grenoble
+import com.karelisio.astre.astro.Place
 import com.karelisio.astre.astro.Sky
 import com.karelisio.astre.astro.TestCatalog
+import com.karelisio.astre.astro.star
 import java.lang.management.ManagementFactory
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -39,6 +41,37 @@ class SkyMeshTest {
         view.field = 75f
         prepare(faintestMagnitude(30f))
         assertEquals(0, mesh.triangles)
+    }
+
+    @Test
+    fun `le doigt choisit la plus brillante, et la premiere d'une etoile double`() {
+        fun touch(star: Int, dx: Float = 0f, dy: Float = 0f): Int {
+            assertTrue(view.project(sky, TestCatalog.directions, star))
+            return mesh.starAt(view, sky, view.x + dx, view.y + dy, 72f)
+        }
+        pilot.look(170f, 35f)
+        view.field = 75f
+        prepare(6.6f)
+        val sirius = star("Sirius")
+        assertEquals(sirius, touch(sirius, 40f, -30f))
+        // Une voisine faible, touchée en plein, cède à Bételgeuse toute proche.
+        val betelgeuse = star("Bételgeuse")
+        assertEquals(betelgeuse, touch(betelgeuse, 50f))
+        assertEquals(-1, mesh.starAt(view, sky, -500f, -500f, 72f))
+        // Sous l'horizon, puis de jour : rien à toucher.
+        assertEquals(-1, touch(star("Canopus")))
+        prepare(faintestMagnitude(30f))
+        assertEquals(-1, touch(sirius))
+
+        // Alpha du Centaure, vue de Santiago du Chili.
+        val santiago = Place(-33.4, -70.7)
+        val south = Sky(now, santiago)
+        val first = star("Alpha du Centaure")
+        pilot.look(south.azimuth(TestCatalog.directions, first), south.altitude(TestCatalog.directions, first))
+        mesh.aim(view, south, 6.6f)
+        val near = (first + 1 until TestCatalog.size).first { other -> (0..2).sumOf { (TestCatalog.directions[3 * first + it] * TestCatalog.directions[3 * other + it]).toDouble() } > .999999 }
+        assertTrue(view.project(south, TestCatalog.directions, near))
+        assertEquals(first, mesh.starAt(view, south, view.x, view.y, 72f))
     }
 
     @Test

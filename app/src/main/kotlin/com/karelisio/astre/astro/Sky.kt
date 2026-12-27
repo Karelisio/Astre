@@ -10,6 +10,7 @@ import io.github.cosinekitty.astronomy.constellation
 import io.github.cosinekitty.astronomy.equator
 import io.github.cosinekitty.astronomy.illumination
 import io.github.cosinekitty.astronomy.moonPhase
+import io.github.cosinekitty.astronomy.rotationAxis
 import io.github.cosinekitty.astronomy.rotationEqjEqd
 import io.github.cosinekitty.astronomy.siderealTime
 import java.time.Instant
@@ -71,6 +72,12 @@ class Sky(instant: Instant, place: Place) {
     /** Fraction éclairée du disque, de 0 à 1. */
     val illumination = FloatArray(SolarBody.entries.size)
 
+    /**
+     * Orientation de chaque globe : trois vecteurs équatoriaux J2000 à la suite, vers son méridien d'origine, 90° à l'est de
+     * celui-ci (à l'équateur), et son pôle nord. Modèle de l'UAI.
+     */
+    private val globes = FloatArray(9 * SolarBody.entries.size)
+
     /** Symbole de la constellation, comme [Constellation.symbol]. */
     val constellation = Array(SolarBody.entries.size) { "" }
 
@@ -113,9 +120,80 @@ class Sky(instant: Instant, place: Place) {
             // Vue du lieu et non du centre de la Terre : la différence compte pour la Lune.
             illumination[i] = if (body == SolarBody.SUN) 1f else ((1 + cos(position.vec.angleWith(position.vec - sun) * PI / 180)) / 2).toFloat()
             constellation[i] = constellation(position.ra, position.dec).symbol
+            orientGlobe(body, time)
             if (body == SolarBody.SATURN) ringTilt = -light.ringTilt.toFloat()
         }
         moonElongation = moonPhase(time).toFloat()
+    }
+
+    private fun orientGlobe(body: SolarBody, time: Time) {
+        val axis = rotationAxis(body.engine, time)
+        val (px, py, pz) = axis.north
+        // Le méridien d'origine se compte depuis le nœud, où l'équateur du globe coupe celui de la Terre.
+        val ra = axis.ra * PI / 12
+        val spin = axis.spin * PI / 180
+        val nx = -sin(ra)
+        val ny = cos(ra)
+        val x = nx * cos(spin) - pz * ny * sin(spin)
+        val y = ny * cos(spin) + pz * nx * sin(spin)
+        val z = (px * ny - py * nx) * sin(spin)
+        val at = 9 * body.ordinal
+        globes[at] = x.toFloat()
+        globes[at + 1] = y.toFloat()
+        globes[at + 2] = z.toFloat()
+        globes[at + 3] = (py * z - pz * y).toFloat()
+        globes[at + 4] = (pz * x - px * z).toFloat()
+        globes[at + 5] = (px * y - py * x).toFloat()
+        globes[at + 6] = px.toFloat()
+        globes[at + 7] = py.toFloat()
+        globes[at + 8] = pz.toFloat()
+    }
+
+    /** Du repère de l'observateur (est, nord, haut) à celui du globe, par lignes : voir [pose]. Sans allocation. */
+    fun globe(body: SolarBody, out: FloatArray) {
+        for (row in 0 until 3) for (column in 0 until 3) {
+            var sum = 0f
+            for (k in 0 until 3) sum += globes[9 * body.ordinal + 3 * row + k] * matrix[3 * column + k]
+            out[3 * row + column] = sum
+        }
+    }
+
+    /**
+     * Un astre tel que l'observateur le voit, zénith en haut, dans un repère x vers la droite, y vers le haut, z vers l'œil.
+     * `toGlobe` (9 cases, par lignes) amène de ce repère à celui du globe : x au méridien d'origine, y à l'est, z au pôle nord.
+     * `light` (3 cases) : direction du Soleil. Sans allocation.
+     */
+    fun pose(body: SolarBody, toGlobe: FloatArray, light: FloatArray) {
+        val i = body.ordinal
+        val fx = directions[3 * i]
+        val fy = directions[3 * i + 1]
+        val fz = directions[3 * i + 2]
+        // La droite de l'observateur : visée x zénith.
+        var rx = fy * matrix[8] - fz * matrix[7]
+        var ry = fz * matrix[6] - fx * matrix[8]
+        var rz = fx * matrix[7] - fy * matrix[6]
+        val length = sqrt(rx * rx + ry * ry + rz * rz).coerceAtLeast(1e-6f)
+        rx /= length
+        ry /= length
+        rz /= length
+        val ux = ry * fz - rz * fy
+        val uy = rz * fx - rx * fz
+        val uz = rx * fy - ry * fx
+        for (row in 0 until 3) {
+            val x = globes[9 * i + 3 * row]
+            val y = globes[9 * i + 3 * row + 1]
+            val z = globes[9 * i + 3 * row + 2]
+            toGlobe[3 * row] = x * rx + y * ry + z * rz
+            toGlobe[3 * row + 1] = x * ux + y * uy + z * uz
+            toGlobe[3 * row + 2] = -(x * fx + y * fy + z * fz)
+        }
+        val sx = directions[0] * distance[0] - fx * distance[i]
+        val sy = directions[1] * distance[0] - fy * distance[i]
+        val sz = directions[2] * distance[0] - fz * distance[i]
+        val far = sqrt(sx * sx + sy * sy + sz * sz).coerceAtLeast(1e-9f)
+        light[0] = (sx * rx + sy * ry + sz * rz) / far
+        light[1] = (sx * ux + sy * uy + sz * uz) / far
+        light[2] = -(sx * fx + sy * fy + sz * fz) / far
     }
 
     /** Tourne la voûte céleste jusqu'à cet instant. Juste à moins de 0,02° près dans l'année qui entoure le dernier [compute]. */

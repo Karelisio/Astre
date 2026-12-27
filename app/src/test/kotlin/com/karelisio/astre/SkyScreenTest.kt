@@ -3,7 +3,6 @@ package com.karelisio.astre
 import com.karelisio.astre.astro.Grenoble
 import com.karelisio.astre.astro.Place
 import com.karelisio.astre.astro.SolarBody
-import com.karelisio.astre.sky.SkyAssets
 import com.karelisio.astre.sky.SkyState
 import com.karelisio.astre.ui.SkyContent
 import java.time.Instant
@@ -18,7 +17,7 @@ import org.robolectric.RuntimeEnvironment
 class SkyScreenTest : CaptureTest() {
     private fun sky(date: String, azimuth: Float, altitude: Float, field: Float, roll: Float = 0f, place: Place = Grenoble): SkyState {
         val now = Instant.parse(date).toEpochMilli()
-        return SkyState(Assets, place, animate = false, clock = LongSupplier { now }).apply {
+        return SkyState(TestAssets, place, animate = false, clock = LongSupplier { now }).apply {
             pilot.look(azimuth, altitude, roll)
             view.field = field
             updateAim()
@@ -30,7 +29,7 @@ class SkyScreenTest : CaptureTest() {
         place: String? = "Grenoble",
     ) {
         if (follow) state.pilot.follow()
-        captureVariants(name, *variants) { SkyContent(state, true, calibrate, place, {}, {}, {}) }
+        captureVariants(name, *variants) { SkyContent(state, true, calibrate, place, {}, {}, {}, {}) }
     }
 
     /** Décale le temps comme le ferait le doigt, éphéméride et arc compris. */
@@ -71,6 +70,13 @@ class SkyScreenTest : CaptureTest() {
     })
 
     @Test
+    fun `pleine lune`() = capture("ciel-pleine-lune", sky("2027-02-20T20:00:00Z", 0f, 0f, 4f).apply {
+        val moon = SolarBody.MOON.ordinal
+        pilot.look(ephemeris.sky.azimuth(ephemeris.sky.directions, moon), ephemeris.sky.altitude(ephemeris.sky.directions, moon))
+        updateAim()
+    })
+
+    @Test
     fun etalonnage() = capture("ciel-etalonnage", sky("2027-08-04T21:30:00Z", 95f, 30f, 75f), Variant.LIGHT, Variant.RED, Variant.LARGE, calibrate = true)
 
     @Test
@@ -91,9 +97,5 @@ class SkyScreenTest : CaptureTest() {
         RuntimeEnvironment.setQualifiers("w891dp-h411dp-land-xxhdpi")
         capture("ciel-paysage", sky("2027-08-04T21:30:00Z", 60f, 24f, 90f), follow = false)
         capture("ciel-paysage-decale", sky("2027-06-15T15:00:00Z", 245f, 32f, 85f).shiftTo("2027-06-15T19:40:00Z"), follow = false)
-    }
-
-    private companion object {
-        val Assets by lazy { SkyAssets(RuntimeEnvironment.getApplication()) }
     }
 }

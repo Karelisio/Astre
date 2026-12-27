@@ -21,18 +21,59 @@ private const val BRIGHTEST = -5f
 /** Part de lumière laissée à ce qui passe sous l'horizon ou derrière les montagnes. */
 private const val BURIED = .24f
 
-/**
- * Étoiles et tracés d'une image, projetés dans des tableaux réutilisés, sans allocation : [aim], [prepare], puis [add] au besoin.
- * `dp` : pixels par dp ; `red` : nuit rouge.
- */
-class SkyMesh(private val catalog: Catalog, private val relief: Relief, private val dp: Float, private val red: Boolean) {
+/** Halos ronds pour `Canvas.drawVertices`, dans des tableaux réutilisés. */
+open class Halos(capacity: Int) {
     /** Triangles x, y ; [texture] donne les coordonnées correspondantes dans un halo carré de côté 1. */
-    val vertices = FloatArray(FLOATS * (catalog.size + EXTRAS))
+    val vertices = FloatArray(FLOATS * capacity)
     val texture = FloatArray(vertices.size)
     val colors = IntArray(vertices.size / 2)
     var triangles = 0
         private set
 
+    init {
+        for (i in texture.indices step FLOATS) {
+            texture[i] = .5f
+            texture[i + 1] = -.5f
+            texture[i + 2] = .5f - SQRT3 / 2
+            texture[i + 3] = 1f
+            texture[i + 4] = .5f + SQRT3 / 2
+            texture[i + 5] = 1f
+        }
+    }
+
+    fun clear() {
+        triangles = 0
+    }
+
+    /** Ajoute un halo rond. `color` : RVB. */
+    fun add(x: Float, y: Float, radius: Float, color: Int, alpha: Float) {
+        if (triangles == colors.size / 3) return
+        val v = FLOATS * triangles
+        vertices[v] = x
+        vertices[v + 1] = y - 2 * radius
+        vertices[v + 2] = x - SQRT3 * radius
+        vertices[v + 3] = y + radius
+        vertices[v + 4] = x + SQRT3 * radius
+        vertices[v + 5] = y + radius
+        colors.fill((alpha * 255).toInt() shl 24 or color, 3 * triangles, 3 * triangles + 3)
+        triangles++
+    }
+}
+
+/** Couleurs renforcées : à l'écran, la vraie teinte des étoiles se voit à peine. */
+internal fun vivid(color: Int): Int {
+    fun push(shift: Int) = (color shr shift and 255).let { (255 * (it / 255f).pow(1.7f)).toInt() } shl shift
+    return push(16) or push(8) or push(0)
+}
+
+/** Ce qui départage les astres sous un doigt : le plus petit gagne. `far` : distance en part du rayon du doigt. */
+internal fun touchScore(far: Float, magnitude: Float) = far + .15f * magnitude
+
+/**
+ * Étoiles et tracés d'une image, projetés dans des tableaux réutilisés, sans allocation : [aim], [prepare], puis [add] au besoin.
+ * `dp` : pixels par dp ; `red` : nuit rouge.
+ */
+class SkyMesh(private val catalog: Catalog, private val relief: Relief, private val dp: Float, private val red: Boolean) : Halos(catalog.size + EXTRAS) {
     /** Segments x0, y0, x1, y1. Constellation c : [visible] segments dès `starts[c]`, puis [buried] segments avant `starts[c + 1]`. */
     val starts = IntArray(catalog.constellations.size + 1)
     val lines: FloatArray
@@ -61,22 +102,8 @@ class SkyMesh(private val catalog: Catalog, private val relief: Relief, private 
     private val radius = FloatArray(20 * STEPS) { dp * (3.2f + 19f * 10f.pow(-.16f * (it / STEPS.toFloat() + BRIGHTEST + 1.44f))).coerceAtMost(30f) }
 
     init {
-        for (i in texture.indices step FLOATS) {
-            texture[i] = .5f
-            texture[i + 1] = -.5f
-            texture[i + 2] = .5f - SQRT3 / 2
-            texture[i + 3] = 1f
-            texture[i + 4] = .5f + SQRT3 / 2
-            texture[i + 5] = 1f
-        }
         catalog.constellations.forEachIndexed { c, it -> starts[c + 1] = starts[c] + it.lines.sumOf { line -> line.size - 1 } }
         lines = FloatArray(4 * starts.last())
-    }
-
-    /** Couleurs renforcées : à l'écran, la vraie teinte des étoiles se voit à peine. */
-    private fun vivid(color: Int): Int {
-        fun push(shift: Int) = (color shr shift and 255).let { (255 * (it / 255f).pow(1.7f)).toInt() } shl shift
-        return push(16) or push(8) or push(0)
     }
 
     /** À appeler en premier. `faintest` : magnitude visible au zénith à l'œil nu. */
@@ -94,7 +121,7 @@ class SkyMesh(private val catalog: Catalog, private val relief: Relief, private 
      * l'écran, cache les étoiles.
      */
     fun prepare(view: Viewpoint, sky: Sky, seconds: Float, moonX: Float, moonY: Float, moonRadius: Float) {
-        triangles = 0
+        clear()
         addStars(view, sky.matrix, seconds, moonX, moonY, moonRadius)
         addLines(view, sky.matrix)
     }
@@ -146,19 +173,35 @@ class SkyMesh(private val catalog: Catalog, private val relief: Relief, private 
         }
     }
 
-    /** Ajoute un halo rond. `color` : RVB. */
-    fun add(x: Float, y: Float, radius: Float, color: Int, alpha: Float) {
-        if (triangles == colors.size / 3) return
-        val v = FLOATS * triangles
-        vertices[v] = x
-        vertices[v + 1] = y - 2 * radius
-        vertices[v + 2] = x - SQRT3 * radius
-        vertices[v + 3] = y + radius
-        vertices[v + 4] = x + SQRT3 * radius
-        vertices[v + 5] = y + radius
-        colors.fill((alpha * 255).toInt() shl 24 or color, 3 * triangles, 3 * triangles + 3)
-        triangles++
+    /**
+     * L'étoile affichée que désigne un doigt posé en (x, y), ou -1 : la plus brillante l'emporte sur une plus proche. Deux composantes
+     * d'une étoile double sont confondues : la première du catalogue, la plus brillante, est gardée. `reach` : rayon du doigt, en pixels.
+     */
+    fun starAt(view: Viewpoint, sky: Sky, x: Float, y: Float, reach: Float): Int {
+        var best = -1
+        var least = Float.MAX_VALUE
+        for (i in 0 until catalog.size) {
+            if (catalog.magnitude[i] > limit) break
+            val depth = dot(camera, 6, catalog.directions, i)
+            if (depth < 0) continue
+            val k = view.scale / (1 + depth)
+            val sx = view.centerX + k * dot(camera, 0, catalog.directions, i)
+            val sy = view.centerY - k * dot(camera, 3, catalog.directions, i)
+            val far = hypot(sx - x, sy - y)
+            if (far > reach) continue
+            // Près de l'horizon, l'air éteint les plus faibles : elles ne sont pas à l'écran.
+            val dimmed = catalog.magnitude[i] + extinction[(dot(sky.matrix, 6, catalog.directions, i).coerceIn(0f, 1f) * 64).toInt()]
+            if (dimmed > limit) continue
+            val score = touchScore(far / reach, catalog.magnitude[i])
+            if (score < least - .03f) {
+                least = score
+                best = i
+            }
+        }
+        return best
     }
+
+    private fun dot(m: FloatArray, row: Int, v: FloatArray, i: Int) = m[row] * v[3 * i] + m[row + 1] * v[3 * i + 1] + m[row + 2] * v[3 * i + 2]
 
     /** De 1, bien visible, à [BURIED], sous l'horizon ou derrière une montagne. Direction J2000, `up` : sinus de sa hauteur. */
     fun clearance(matrix: FloatArray, x: Float, y: Float, z: Float, up: Float): Float {

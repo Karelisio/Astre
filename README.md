@@ -2,7 +2,7 @@
 
 Une carte du ciel en temps réel pour Android 13 et plus, hors ligne et sans compte.
 
-L'appli montre le ciel du lieu choisi, orienté par le téléphone ou au doigt. L'arc du bas fait voyager dans la nuit : on glisse l'étoile, on lance la lecture accélérée ou on choisit une date. La nuit rouge préserve la vue dans le noir.
+L'appli montre le ciel du lieu choisi, orienté par le téléphone ou au doigt. L'arc du bas fait voyager dans la nuit : on glisse l'étoile, on lance la lecture accélérée ou on choisit une date. La nuit rouge préserve la vue dans le noir. Toucher un astre, ou le chercher, ouvre sa fiche ; « Me guider » y mène.
 
 ## Étapes manuelles
 
@@ -74,12 +74,26 @@ Pour publier, change `VERSION` et ajoute la section correspondante dans `CHANGEL
 - **Le rayon des étoiles est un ordre de grandeur**, déduit de leur couleur et de leur éclat : juste à 10 % près pour Sirius, à un facteur 2 près pour les géantes rouges.
 - **La Voie lactée est dessinée** : cinq contours réels, floutés, plus un grain et des volutes inventés.
 
+- **Toucher le ciel choisit l'astre le plus en vue** à moins de 24 dp du doigt : le Système solaire d'abord, puis l'éclat. Les compagnons d'une étoile double ne se choisissent pas. Ce qui n'est pas affiché ne se touche pas.
+- **Les portraits de la Lune, de Mars et de Mercure viennent de vraies cartes** ; ceux des autres planètes et des étoiles sont dessinés. Phase, inclinaison et face visible sont calculées pour tous. Une planète est montrée telle qu'on la verrait d'ici, zénith en haut.
+- **La Grande Tache rouge est toujours de notre côté** : sa vraie place dérive et demanderait des mesures récentes. Les nuages et les surfaces bougent bien plus vite qu'en vrai, et les taches du Soleil sont inventées.
+- **Le type d'une étoile est déduit de sa couleur et de son éclat**, pas de son spectre : les cas limites peuvent différer d'un livre à l'autre.
+- **Une étoile au rayon inconnu ne montre pas de comparaison** avec le Soleil.
+- **La meilleure période d'une constellation est le mois où elle culmine vers 22 h** ; elle n'est pas donnée si elle ne se lève jamais.
+- **Le guidage suit le plus court chemin tant que l'astre est devant.** Derrière soi, la flèche fait tourner sur place plutôt que passer par-dessus la tête.
+- **Le viseur se verrouille à 3 % du champ**, entre 0,3 et 2,5°, et lâche un peu plus loin pour ne pas clignoter.
+- **Avec la fiche ouverte, le ciel ne se recentre qu'en navigation au doigt** : quand le téléphone tient la vue, elle reste où il pointe.
+
 ## Sources et licences
 
 Les textes complets sont dans `app/src/main/assets/licences/`.
 
 - Étoiles : [HYG Database v4.1](https://github.com/astronexus/HYG-Database) de David Nash, licence CC BY-SA 4.0. Modifié : étoiles jusqu'à la magnitude 6,5, positions avancées à 2026.5, noms en français, format binaire. `etoiles.bin` et `noms.txt` restent sous CC BY-SA 4.0.
 - Constellations et contours de la Voie lactée : [d3-celestial](https://github.com/ofrohn/d3-celestial) d'Olaf Frohn, licence BSD à 3 clauses. Noms français retouchés, tracés rattachés aux étoiles de HYG.
+- Carte de la Lune (`lune.webp`) : Ruslan Kabatsayev, d'après les images LROC WAC de la NASA, licence CC BY-SA 4.0. Réduite ; reste sous CC BY-SA 4.0 (texte dans `HYG-CC-BY-SA-4.0.txt`).
+- Carte de Mercure (`mercure.webp`) : Oleg Pluton (Helleformer), licence CC BY 4.0. Réduite (texte dans `GeoNames-CC-BY-4.0.txt`).
+- Carte de Mars (`mars.webp`) : NASA/JPL-Caltech, par David Seal. Réduite.
+- Ces trois cartes sont prises dans [Stellarium](https://github.com/Stellarium/stellarium) v25.3.
 - Villes : [GeoNames](https://www.geonames.org), licence CC BY 4.0, par le paquet [geonamescache](https://github.com/yaph/geonamescache) 3.0.2. Modifié : choix selon la population, noms en français, format binaire.
 - Positions du Soleil, de la Lune et des planètes : [Astronomy Engine](https://github.com/cosinekitty/astronomy) de Don Cross, licence MIT, copié sans modification.
 - Couleur et taille des étoiles : formules de Ballesteros (2012), Kim et al. (2002), Flower (1996) et Torres (2010).

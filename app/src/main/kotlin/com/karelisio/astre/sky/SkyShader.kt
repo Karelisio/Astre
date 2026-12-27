@@ -26,6 +26,8 @@ uniform float dark;          // 1 : nuit noire
 uniform float day;           // 1 : plein jour
 uniform float land;          // 1 : montagnes et sol, 0 : le ciel continue dessous
 uniform float red;           // 1 : nuit rouge
+uniform float3 wave;         // astre d'où part l'onde, dans le repère de l'écran
+uniform float4 crest;        // rayon, épaisseur, lumière et poussée de l'onde : voir Wave
 uniform shader light;
 uniform shader relief;
 uniform shader milkyWay;
@@ -45,6 +47,19 @@ half4 main(float2 p) {
     float s = dot(q, q);
     float depth = (sqrt(1.0 + s - s * bend * bend) - s * bend) / (1.0 + s);
     float3 view = float3((bend + depth) * float2(q.x, -q.y), depth);
+    float ring = 0.0;
+    float fine = 0.0;
+    if (crest.z > 0.0) {
+        // Le ciel entier se soulève au passage de l'onde, comme une eau.
+        float along = clamp(dot(view, wave), -1.0, 1.0);
+        float ahead = acos(along) - crest.x;
+        float edge = ahead / (crest.y * (ahead > 0.0 ? 0.55 : 1.3));
+        ring = exp(-edge * edge);
+        view = normalize(view + (wave - view * along) / max(sqrt(1.0 - along * along), 0.02) * ring * crest.w);
+        ring *= crest.z;
+        ahead /= ahead > 0.0 ? 0.004 : 0.012;
+        fine = exp(-ahead * ahead) * crest.z;
+    }
     float3 d = toSky * view;
     float pixel = (bend + depth) / scale;
     float altitude = asin(clamp(d.z, -1.0, 1.0));
@@ -103,6 +118,9 @@ half4 main(float2 p) {
         float3 ground = mix(mix(rock, haze, veil.z * exp(min(altitude, 0.0) * 9.0)), rock * 0.55, below);
         color = mix(color, ground + 0.10 * float3(0.03, 0.05, 0.11) * below * (1.0 - day), cover.z);
     }
+
+    // Une crête fine et dorée, dans une lueur bleue plus large.
+    color = color * (1.0 + 1.2 * ring) + float3(0.007, 0.015, 0.052) * ring + float3(0.85, 0.52, 0.22) * fine + float3(0.050, 0.026, 0.010) * ring * ring * ring;
 
     color = pow(1.0 - exp(-color), float3(1.0 / 2.2));
     float grain = fract(52.9829189 * fract(dot(p, float2(0.06711056, 0.00583715)))) - 0.5;

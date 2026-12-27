@@ -5,9 +5,6 @@ import android.graphics.Path
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -61,40 +58,78 @@ import com.karelisio.astre.sky.DEGREES
 import com.karelisio.astre.sky.GOLD
 import com.karelisio.astre.sky.PortraitPainter
 import com.karelisio.astre.sky.SkyState
-import com.karelisio.astre.sky.shade
 import com.karelisio.astre.sky.lockAngle
+import com.karelisio.astre.sky.shade
 import com.karelisio.astre.ui.theme.LocalRedNight
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.floor
+import kotlin.math.hypot
+import kotlin.math.ln
+import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** Viseur au centre du ciel : il se resserre et s'arrondit en approchant, éclot quand l'astre est dedans. Une flèche montre le chemin. */
+/**
+ * Viseur au centre du ciel : il se resserre et perd ses lobes en approchant, s'étire dans le sens du mouvement, puis se referme sur
+ * l'astre. Une flèche montre le chemin, et la main sent l'approche.
+ */
 @Composable
 internal fun GuideSight(state: SkyState, modifier: Modifier) {
     val density = LocalDensity.current
     val red = LocalRedNight.current
     val view = LocalView.current
     val sight = remember(state, density, red) { Sight(density, red) }
+    val approach = remember(state) { Approach() }
     LaunchedEffect(state.locked) { if (state.locked) view.feel(HapticFeedbackConstants.CONFIRM) }
     Canvas(modifier) {
-        state.frameNanos
+        if (approach.advance(state.bearing.distance, state.frameNanos) && !state.locked) view.feel(HapticFeedbackConstants.CLOCK_TICK)
         drawIntoCanvas { sight.draw(it.nativeCanvas, size.width / 2, size.height / 2, state) }
+    }
+}
+
+/**
+ * Les tics de l'approche : un à chaque cinquième du chemin restant, donc de plus en plus serrés à la même allure, et aucun à l'arrêt.
+ * S'éloigner n'en donne pas ; il faut repartir de deux crans pour les réentendre.
+ */
+internal class Approach {
+    private var closest = Int.MAX_VALUE
+    private var last = Long.MIN_VALUE
+
+    /** `distance` en degrés, `nanos` : horloge des images. Vrai s'il faut un tic. */
+    fun advance(distance: Float, nanos: Long): Boolean {
+        val step = floor(ln(distance.coerceAtLeast(NEAREST)) / ln(1.25f)).toInt()
+        val first = closest == Int.MAX_VALUE
+        if (first || step > closest + 1) closest = step
+        if (first || step >= closest || last != Long.MIN_VALUE && nanos - last < SHORTEST) return false
+        closest = step
+        last = nanos
+        return true
+    }
+
+    companion object {
+        const val NEAREST = 1.5f
+        const val SHORTEST = 55_000_000L
     }
 }
 
 /** Redessiné à chaque image, sans allocation une fois ses contours calculés. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private class Sight(density: Density, red: Boolean) {
+internal class Sight(density: Density, red: Boolean) {
     private val dp = density.density
     private val ink = if (red) 0xFF0000 else 0xF2F4FF
     private val gold = if (red) 0xFF0000 else GOLD
-    private val approach = Morph(MaterialShapes.Cookie9Sided, MaterialShapes.Circle)
-    private val bloom = Morph(MaterialShapes.Circle, MaterialShapes.Sunny)
 
-    /** Contours déjà calculés, d'un bout à l'autre des deux métamorphoses. */
-    private val paths = arrayOfNulls<Path>(2 * STEPS + 1)
+    /** De loin à verrouillé : toujours moins de lobes, jusqu'au cercle. */
+    private val morphs = listOf(
+        MaterialShapes.Cookie12Sided, MaterialShapes.Cookie9Sided, MaterialShapes.Cookie7Sided, MaterialShapes.Cookie6Sided, MaterialShapes.Cookie4Sided, MaterialShapes.Circle,
+    ).zipWithNext(::Morph)
+
+    /** Contours déjà calculés, d'un bout à l'autre des métamorphoses. */
+    private val paths = arrayOfNulls<Path>(morphs.size * STEPS + 1)
     private val chevron = Path().apply {
         moveTo(-5f, -9f)
         lineTo(4f, 0f)
@@ -105,48 +140,77 @@ private class Sight(density: Density, red: Boolean) {
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private var near = -1f
     private var open = 0f
     private var openSpeed = 0f
+    private var turn = 0f
     private var lastNanos = 0L
 
-    fun draw(canvas: android.graphics.Canvas, x: Float, y: Float, state: SkyState) {
+    // Place de l'astre par rapport au viseur, en degrés, et sa vitesse lissée.
+    private var gapX = 0f
+    private var gapY = 0f
+    private var speedX = 0f
+    private var speedY = 0f
+
+    fun draw(canvas: android.graphics.Canvas, centerX: Float, centerY: Float, state: SkyState) {
         val seconds = ((state.frameNanos - lastNanos) / 1e9f).coerceIn(0f, .1f)
         lastNanos = state.frameNanos
         val distance = state.bearing.distance
-        val wanted = 1 - ((distance - lockAngle(state.view.field, true)) / 32).coerceIn(0f, 1f)
-        near = if (near < 0 || !state.animate) wanted else near + (wanted - near) * (1 - exp(-seconds / .12f))
-        // Ressort vif, avec un léger rebond à l'éclosion.
+        val c = cos(state.bearing.arrow)
+        val s = sin(state.bearing.arrow)
+        val wanted = 1 - ((distance - lockAngle(state.view.field, true)) / FAR).coerceIn(0f, 1f).pow(.65f)
+        val first = near < 0
+        near = if (first || !state.animate) wanted else near + (wanted - near) * (1 - exp(-seconds / .1f))
+        // Ressort vif, au rebond franc : la prise.
         val goal = if (state.locked) 1f else 0f
         if (state.animate) {
-            openSpeed += (260 * (goal - open) - 20 * openSpeed) * seconds.coerceAtMost(.02f)
-            open += openSpeed * seconds.coerceAtMost(.02f)
+            var left = seconds
+            while (left > 0) {
+                val step = min(left, .008f)
+                openSpeed += (330 * (goal - open) - 17 * openSpeed) * step
+                open += openSpeed * step
+                left -= step
+            }
         } else open = goal
-
-        val step = ((if (open > .01f) 1 + open.coerceIn(0f, 1f) else near) * STEPS).roundToInt()
-        val path = paths[step] ?: (if (step > STEPS) bloom.toPath(step / STEPS.toFloat() - 1) else approach.toPath(step / STEPS.toFloat())).also { paths[step] = it }
-        val radius = (92 - 50 * near + 8 * open) * dp
-        val turn = if (state.animate) state.frameNanos % 40_000_000_000 / 40e9f * 360 else 0f
-        canvas.withTranslation(x, y) {
-            rotate(turn)
-            scale(2 * radius, 2 * radius)
-            translate(-.5f, -.5f)
-            fill.color = shade(gold, .16f * open.coerceIn(0f, 1f))
-            drawPath(path, fill)
-            stroke.strokeWidth = (1.6f + near + .8f * open) * dp / (2 * radius)
-            stroke.color = shade(if (state.locked) gold else ink, .55f + .4f * near)
-            drawPath(path, stroke)
+        if (seconds > 0 && !first && state.animate) {
+            val ease = 1 - exp(-seconds / .07f)
+            speedX += ((distance * c - gapX) / seconds - speedX) * ease
+            speedY += ((distance * s - gapY) / seconds - speedY) * ease
         }
-        val away = 1 - open.coerceIn(0f, 1f)
+        gapX = distance * c
+        gapY = distance * s
+        val pace = (hypot(speedX, speedY) / 80).coerceAtMost(1f)
+        val held = open.coerceIn(0f, 1f)
+        turn = (turn + seconds * (9 + 60 * pace) * (1 - held)).mod(360f)
+
+        // Verrouillé, il quitte le centre de l'écran pour l'astre lui-même.
+        var x = centerX
+        var y = centerY
+        if (held > 0) {
+            val along = distance * state.view.pixelsPerDegree * held
+            x += along * c
+            y += along * s
+        }
+        val radius = (112 - 58 * near - 20 * open) * dp
+        val stretch = .17f * pace * (1 - held)
+        val lobes = morphs.size - 1
+        val shape = near * lobes * (1 - held) + (lobes + 1) * held
+        val lean = atan2(speedY, speedX) * DEGREES
+        // Un écho plus large tourne à l'envers et traîne derrière le mouvement.
+        val echo = (1 - held) * (.16f + .16f * near)
+        if (echo > .01f) outline(canvas, x + speedX * .05f * dp, y + speedY * .05f * dp, radius * (1.16f + .1f * pace), shape, lean, stretch * 1.5f, -turn * .7f, 1.2f * dp, shade(ink, echo))
+        val light = if (state.locked) gold else ink
+        outline(canvas, x, y, radius, shape, lean, stretch, turn, (1.8f + .5f * near) * dp, shade(light, .62f + .33f * near))
+        // Au moment de la prise, un anneau d'éclat quitte la forme.
+        if (openSpeed > 0 && state.locked && held < 1) outline(canvas, x, y, radius * (1 + .5f * held), shape, lean, 0f, turn, 2.4f * dp, shade(gold, .7f * (1 - held)))
+
+        val away = 1 - held
         if (away < .02f) return
         // Une fois l'astre à l'écran, la flèche ne le recouvre pas.
         val room = distance * state.view.pixelsPerDegree - radius
         val pulse = if (state.animate) state.frameNanos % 1_400_000_000 / 1.4e9f else .55f
-        val c = cos(state.bearing.arrow)
-        val s = sin(state.bearing.arrow)
         for (i in 0 until 3) {
-            val out = radius + (24 + 17 * i) * dp
+            val out = radius * 1.28f + (18 + (17 + 6 * pace) * i) * dp
             // Une lueur court le long des chevrons.
             val wave = 1 - abs(((pulse * 1.5f - i * .25f) - .5f) * 2).coerceIn(0f, 1f)
             canvas.withSave {
@@ -154,15 +218,34 @@ private class Sight(density: Density, red: Boolean) {
                 rotate(state.bearing.arrow * DEGREES)
                 scale((1.25f - .12f * i) * dp, (1.25f - .12f * i) * dp)
                 stroke.strokeWidth = 3.4f
-                stroke.color = shade(gold, away * (.35f + .65f * wave) * ((room - (42 + 17 * i) * dp) / (14 * dp)).coerceIn(0f, 1f))
+                stroke.color = shade(gold, away * (.35f + .65f * wave) * ((room - .28f * radius - (36 + 17 * i) * dp) / (14 * dp)).coerceIn(0f, 1f))
                 drawPath(chevron, stroke)
             }
         }
     }
 
+    /** Un contour de la suite des formes, étiré dans la direction `lean`. */
+    private fun outline(canvas: android.graphics.Canvas, x: Float, y: Float, radius: Float, shape: Float, lean: Float, stretch: Float, turn: Float, width: Float, color: Int) {
+        val step = (shape * STEPS).roundToInt().coerceIn(0, paths.size - 1)
+        val morph = min(step / STEPS, morphs.size - 1)
+        val path = paths[step] ?: morphs[morph].toPath(step / STEPS.toFloat() - morph).also { paths[step] = it }
+        canvas.withTranslation(x, y) {
+            rotate(lean)
+            scale(1 + stretch, 1 - .6f * stretch)
+            rotate(turn - lean)
+            scale(2 * radius, 2 * radius)
+            translate(-.5f, -.5f)
+            stroke.strokeWidth = width / (2 * radius)
+            stroke.color = color
+            drawPath(path, stroke)
+        }
+    }
 
     private companion object {
-        const val STEPS = 40
+        const val STEPS = 24
+
+        /** Distance, en degrés, au-delà de laquelle le viseur est tout ouvert. */
+        const val FAR = 60f
     }
 }
 
@@ -190,7 +273,8 @@ internal fun GuideCard(state: SkyState, target: Target, painter: PortraitPainter
                     },
                 ) {
                     Text(name, style = type.titleMedium, color = colors.tertiary)
-                    AnimatedContent(if (state.locked) locked else state.way.replaceFirstChar(Char::uppercase), transitionSpec = { fadeIn() togetherWith fadeOut() }) {
+                    val swap = swap()
+                    AnimatedContent(if (state.locked) locked else state.way.replaceFirstChar(Char::uppercase), transitionSpec = { swap }) {
                         Text(it, style = type.titleLarge, color = colors.onSurface)
                     }
                 }

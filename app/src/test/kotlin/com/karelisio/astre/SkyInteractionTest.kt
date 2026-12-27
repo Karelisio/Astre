@@ -14,10 +14,16 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import androidx.activity.BackEventCompat
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.node.RootForTest
@@ -29,6 +35,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import androidx.datastore.preferences.core.edit
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.github.takahirom.roborazzi.captureRoboImage
 import com.karelisio.astre.astro.Grenoble
 import com.karelisio.astre.astro.Sky
 import com.karelisio.astre.astro.SolarBody
@@ -46,13 +53,20 @@ import com.karelisio.astre.sky.Lens
 import com.karelisio.astre.sky.SkyAssets
 import com.karelisio.astre.sky.SkyState
 import com.karelisio.astre.sky.turnBefore
+import com.karelisio.astre.ui.Access
+import com.karelisio.astre.ui.Accesses
 import com.karelisio.astre.ui.Answer
 import com.karelisio.astre.ui.CameraChoice
 import com.karelisio.astre.ui.Locating
 import com.karelisio.astre.ui.PlacePanel
 import com.karelisio.astre.ui.SkyContent
 import com.karelisio.astre.ui.SkyScreen
+import com.karelisio.astre.ui.WELCOME_PAGES
+import com.karelisio.astre.ui.WelcomePages
+import com.karelisio.astre.ui.WelcomeScreen
 import com.karelisio.astre.ui.feel
+import com.karelisio.astre.ui.refusesForGood
+import com.karelisio.astre.ui.rememberAccesses
 import com.karelisio.astre.ui.theme.AstreTheme
 import com.karelisio.astre.ui.vibrate
 import com.karelisio.astre.update.Updater
@@ -71,11 +85,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.robolectric.annotation.Config
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.shadows.SensorEventBuilder
+import org.robolectric.shadows.ShadowAlarmManager
 import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowSensor
@@ -261,7 +277,7 @@ class SkyInteractionTest : CaptureTest() {
         await("éphéméride à jour") { abs(state.ephemeris.sky.moonElongation - Sky(Instant.ofEpochMilli(shown), Grenoble).moonElongation) < .05f }
 
         window.tap(window.center("Maintenant"))
-        idle(1700)
+        idle(3500)
         assertEquals(0L, state.shift)
 
         window.touch(MotionEvent.ACTION_DOWN, Offset(300f, 1000f))
@@ -339,6 +355,58 @@ class SkyInteractionTest : CaptureTest() {
         window.drawOnce()
         window.tap(at(jupiter) + Offset(-330f, 90f))
         assertEquals(null, state.selection)
+    }
+
+    private fun Window.shoot(name: String) {
+        // Une image de plus : le ciel vient de bouger.
+        idle(8)
+        decorView.captureRoboImage(File("build/captures/$name-sombre.png"))
+    }
+
+    @Test
+    @Config(qualifiers = HALF)
+    fun `l'astre touche quitte le ciel et devient son portrait`() {
+        RuntimeEnvironment.setQualifiers("+night")
+        val catalog = TestAssets.catalog
+        val figure = Target.Figure(catalog.constellations.indexOfFirst { it.name == "Orion" })
+        val betelgeuse = Target.Star(catalog.magnitude.indices.first { catalog.properName(it) == "Bételgeuse" })
+        for ((name, target) in listOf("jupiter" to Target.Body(SolarBody.JUPITER), "etoile" to betelgeuse, "constellation" to figure)) {
+            val state = nightSky()
+            val activity = open()
+            val window = activity.get().window
+            activity.get().setContent { AstreTheme(dynamicColor = false) { SkyScreen(state, Compass(app), AppSettings(null, false), {}) } }
+            app.resources.displayMetrics.run { state.view.resize(widthPixels.toFloat(), heightPixels.toFloat()) }
+            window.center("Rechercher")
+            val sky = state.ephemeris.sky
+            val vectors = target.vectors(catalog, sky)
+            state.pilot.look(sky.azimuth(vectors, target.index) - 8, sky.altitude(vectors, target.index) - 6)
+            idle(800)
+            window.drawOnce()
+            state.select(target)
+            var time = 0
+            for (at in if (name == "jupiter") listOf(80, 144, 224) else listOf(144)) {
+                while (time < at) {
+                    idle(16)
+                    window.drawOnce()
+                    time += 16
+                }
+                window.shoot("mouvement-fiche-$name-$at")
+            }
+            if (name == "jupiter") {
+                idle(800)
+                window.drawOnce()
+                val back = activity.get().onBackPressedDispatcher
+                back.dispatchOnBackStarted(BackEventCompat(0f, 900f, 0f, BackEventCompat.EDGE_LEFT))
+                back.dispatchOnBackProgressed(BackEventCompat(200f, 900f, .45f, BackEventCompat.EDGE_LEFT))
+                idle(50)
+                window.shoot("mouvement-fiche-retour")
+                back.onBackPressed()
+                idle(80)
+                window.shoot("mouvement-fiche-retour-fin")
+            }
+            activity.close()
+            opened = null
+        }
     }
 
     @Test
@@ -483,6 +551,104 @@ class SkyInteractionTest : CaptureTest() {
         window.touch(MotionEvent.ACTION_UP, Offset(600f, 700f))
         idle(100)
         assertTrue(state.pilot.following)
+    }
+
+    @Test
+    fun `le retour quitte la camera en suivant le doigt`() {
+        val state = nightSky()
+        val activity = open()
+        var on by mutableStateOf(true)
+        activity.get().setContent { AstreTheme { SkyContent(state, true, false, "Grenoble", {}, {}, {}, {}, camera = CameraChoice(on, onChange = { on = it })) } }
+        app.resources.displayMetrics.run { state.view.resize(widthPixels.toFloat(), heightPixels.toFloat()) }
+        state.immersion.lens = Lens(6.81f, 9.8f, 4080, 4080, 3072, 1920, 1080, 1f..10f)
+        fun frame() = state.immersion.advance(.05f, true).also { idle(8) }
+        await("caméra") { frame(); state.immersion.amount == 1f }
+        val back = activity.get().onBackPressedDispatcher
+        fun drag() {
+            back.dispatchOnBackStarted(BackEventCompat(0f, 900f, 0f, BackEventCompat.EDGE_LEFT))
+            back.dispatchOnBackProgressed(BackEventCompat(200f, 900f, .5f, BackEventCompat.EDGE_LEFT))
+            await("sous le doigt") { frame(); state.immersion.amount in .75f..<.85f }
+        }
+        drag()
+        back.dispatchOnBackCancelled()
+        await("gardée") { frame(); state.immersion.amount == 1f }
+        assertTrue(on)
+        drag()
+        back.onBackPressed()
+        await("quittée") { frame(); !on }
+        state.immersion.lens = null
+        await("effacée") { frame(); state.immersion.amount == 0f }
+        idle(500)
+        assertEquals(0f, state.immersion.retreat, 0f)
+    }
+
+    @Test
+    fun `revoir l'accueil, puis le geste retour, rend le ciel`() {
+        val activity = open()
+        var closed = false
+        activity.get().setContent { AstreTheme { WelcomeScreen(AppSettings(null, false, welcomed = true), {}, false) { closed = true } } }
+        idle(100)
+        activity.get().onBackPressedDispatcher.onBackPressed()
+        assertTrue(closed)
+        assertFalse(activity.get().isFinishing)
+    }
+
+    @Test
+    fun `chercher sa position ne bloque que la page du lieu`() {
+        val asked = ArrayList<Access>()
+        var page by mutableStateOf(1)
+        val window = open().also {
+            it.get().setContent { AstreTheme { key(page) { WelcomePages(PagerState(page) { WELCOME_PAGES }, Accesses(emptySet(), emptySet()) {}, null, Locating.SEARCHING, false, { access -> asked += access }, {}, {}, {}) } } }
+        }.get().window
+        await("page du lieu") { window.find("Recherche…") != null }
+        window.click("Recherche…")
+        assertTrue(asked.isEmpty())
+        page = 2
+        await("page des notifications") { window.find("Autoriser") != null }
+        window.click("Autoriser")
+        assertEquals(listOf(Access.NOTIFICATIONS), asked)
+    }
+
+    @Test
+    fun `une autorisation donnee dans les reglages compte, meme si l'appli a ete tuee`() {
+        val granted = ArrayList<Access>()
+        lateinit var accesses: Accesses
+        var alive by mutableStateOf(true)
+        var registry by mutableStateOf(SaveableStateRegistry(null) { true })
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        val activity = open()
+        activity.get().setContent { if (alive) CompositionLocalProvider(LocalSaveableStateRegistry provides registry) { accesses = rememberAccesses { granted += it } } }
+        idle(100)
+        accesses.ask(Access.EXACT)
+        val kept = registry.performSave()
+        alive = false
+        idle(100)
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        registry = SaveableStateRegistry(kept) { true }
+        alive = true
+        await("accordée") { granted == listOf(Access.EXACT) }
+        // La retirer passe par le même écran : rien à annoncer au retour.
+        accesses.ask(Access.EXACT)
+        activity.pause().resume()
+        idle(100)
+        assertEquals(1, granted.size)
+    }
+
+    @Test
+    fun `seul un refus immediat est definitif`() {
+        val now = SystemClock.elapsedRealtime()
+        assertTrue(null.refusesForGood(Manifest.permission.CAMERA, now))
+        assertFalse("fermée d'un geste", null.refusesForGood(Manifest.permission.CAMERA, now - 1500))
+    }
+
+    @Test
+    fun `une notification touchee pendant l'accueil ouvre ce qu'elle annonce`() {
+        runBlocking { app.store.edit { it.clear() } }
+        val activity = open()
+        val window = activity.get().window
+        await("accueil") { window.find("Lève la tête") != null }
+        activity.newIntent(Link.Tonight.intent(app))
+        await("ce soir") { window.find("Revenir au ciel") != null && window.find("Lève la tête") == null }
     }
 
     private fun Window.click(text: String) = assertTrue(text, find(text)!!.config[SemanticsActions.OnClick].action!!.invoke())

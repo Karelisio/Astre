@@ -3,7 +3,6 @@ package com.karelisio.astre.ui
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +21,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,7 +55,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -79,6 +76,7 @@ import com.karelisio.astre.sky.PortraitPainter
 import com.karelisio.astre.sky.SkyState
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -153,6 +151,16 @@ internal fun SearchPanel(
     val view = LocalView.current
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
+    // Un refus par recherche, une fois la frappe posée : pas un par lettre.
+    var refused by remember { mutableStateOf(false) }
+    LaunchedEffect(found, query.isBlank()) {
+        if (query.isBlank()) refused = false
+        else if (!refused && found?.list?.isEmpty() == true) {
+            delay(350)
+            refused = true
+            view.feel(HapticFeedbackConstants.REJECT)
+        }
+    }
     Column(Modifier.fillMaxWidth().fillMaxHeight(.94f).imePadding()) {
         TextField(
             query, onQuery,
@@ -175,7 +183,6 @@ internal fun SearchPanel(
         if (query.isBlank()) {
             if (suggestions != null) SuggestionGrid(state, suggestions, painter, onTarget)
         } else if (found != null && found.list.isEmpty()) {
-            LaunchedEffect(Unit) { view.feel(HapticFeedbackConstants.REJECT) }
             NothingFound()
         } else if (found != null) {
             val list = rememberLazyListState()
@@ -202,7 +209,7 @@ private fun SuggestionGrid(state: SkyState, suggestions: Suggestions, painter: P
     LazyVerticalGrid(GridCells.Adaptive(108.dp), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)) {
         items(suggestions.targets, key = { it.toString() }) { target ->
             Column(
-                Modifier.clip(MaterialTheme.shapes.extraLarge).clickable(role = Role.Button) { onTarget(target) }.padding(8.dp),
+                Modifier.tappable(MaterialTheme.shapes.extraLarge) { onTarget(target) }.padding(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Porthole(state, target, painter, 92.dp)

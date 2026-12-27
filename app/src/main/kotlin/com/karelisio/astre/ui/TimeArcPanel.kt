@@ -12,11 +12,7 @@ import android.view.HapticFeedbackConstants
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -193,7 +189,8 @@ internal fun TimeArcPanel(state: SkyState, onPickDate: () -> Unit, modifier: Mod
                             if (!shape.isNear(down.position.x, down.position.y, 28.dp.toPx())) return@awaitEachGesture
                             down.consume()
                             state.holding = true
-                            var hour = hourOf(state.epochMillis)
+                            view.feel(HapticFeedbackConstants.GESTURE_START)
+                            val hours = HourTicks(state.epochMillis)
                             var caught: Long? = null
                             fun seek(at: Offset) {
                                 val time = state.arc.epochMillis(shape.fraction(at.x, at.y))
@@ -204,8 +201,7 @@ internal fun TimeArcPanel(state: SkyState, onPickDate: () -> Unit, modifier: Mod
                                 state.seek(if (near(now) && state.arc.holds(now, state.place)) now else pass ?: time)
                                 if (pass != null && pass != caught) view.feel(HapticFeedbackConstants.CONTEXT_CLICK)
                                 caught = pass
-                                if (hourOf(time) != hour) view.feel(HapticFeedbackConstants.CLOCK_TICK)
-                                hour = hourOf(time)
+                                if (hours.crossed(time)) view.feel(HapticFeedbackConstants.CLOCK_TICK)
                             }
                             try {
                                 seek(down.position)
@@ -217,6 +213,7 @@ internal fun TimeArcPanel(state: SkyState, onPickDate: () -> Unit, modifier: Mod
                                 }
                             } finally {
                                 state.holding = false
+                                view.feel(HapticFeedbackConstants.GESTURE_END)
                             }
                         }
                     },
@@ -244,10 +241,29 @@ internal fun TimeArcPanel(state: SkyState, onPickDate: () -> Unit, modifier: Mod
                 if (kind != null) Text(kind, color = colors.tertiary, style = MaterialTheme.typography.titleSmall)
             }
             PlayButton(state, Modifier.align(Alignment.TopStart))
-            IconButton(onPickDate, IconButtonDefaults.shapes(), Modifier.align(Alignment.TopEnd)) {
+            IconButton({
+                view.feel(HapticFeedbackConstants.CONTEXT_CLICK)
+                onPickDate()
+            }, IconButtonDefaults.shapes(), Modifier.align(Alignment.TopEnd)) {
                 Icon(painterResource(R.drawable.ic_date), stringResource(R.string.time_date), tint = ink)
             }
         }
+    }
+}
+
+/** Un tic par heure ronde franchie, dans les deux sens ; un seul si le doigt en saute plusieurs, aucun s'il tremble sur l'une d'elles. */
+internal class HourTicks(start: Long) {
+    private var hour = hourOf(start)
+
+    fun crossed(epochMillis: Long): Boolean {
+        val now = hourOf(epochMillis)
+        if (now == hour || hourOf(epochMillis - MARGIN) != now || hourOf(epochMillis + MARGIN) != now) return false
+        hour = now
+        return true
+    }
+
+    private companion object {
+        const val MARGIN = 90_000L
     }
 }
 
@@ -302,7 +318,8 @@ private fun PlayButton(state: SkyState, modifier: Modifier) {
         ),
         contentPadding = PaddingValues(horizontal = 12.dp),
     ) {
-        AnimatedContent(label, transitionSpec = { fadeIn() togetherWith fadeOut() using SizeTransform(clip = false) }) {
+        val swap = swap()
+        AnimatedContent(label, transitionSpec = { swap }) {
             if (it == null) Icon(painterResource(R.drawable.ic_play), null)
             else Text(it, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 1)
         }

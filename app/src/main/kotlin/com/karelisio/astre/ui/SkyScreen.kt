@@ -3,6 +3,7 @@ package com.karelisio.astre.ui
 import android.Manifest
 import android.animation.ValueAnimator
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.PredictiveBackHandler
@@ -15,17 +16,16 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -66,17 +66,19 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetScaffoldState
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -87,7 +89,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -110,7 +111,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -209,17 +209,24 @@ internal fun SkyScreen(
         state.pilot.follow()
         camera = true
     }
+    var askedAt by remember { mutableLongStateOf(0) }
     val permission = rememberLauncherForActivityResult(RequestPermission()) { granted ->
         if (granted) openCamera()
-        else trouble = if (activity?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) == true) CameraTrouble.REFUSED else CameraTrouble.BLOCKED
+        else trouble = if (activity.refusesForGood(Manifest.permission.CAMERA, askedAt)) CameraTrouble.BLOCKED else CameraTrouble.REFUSED
     }
     fun mayFilm() = context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-    fun askCamera() = if (mayFilm()) openCamera() else permission.launch(Manifest.permission.CAMERA)
+    fun askCamera() {
+        if (mayFilm()) return openCamera()
+        askedAt = SystemClock.elapsedRealtime()
+        permission.launch(Manifest.permission.CAMERA)
+    }
     LifecycleResumeEffect(trouble) {
         // De retour des réglages, l'autorisation accordée.
         if ((trouble == CameraTrouble.REFUSED || trouble == CameraTrouble.BLOCKED) && mayFilm()) openCamera()
         onPauseOrDispose {}
     }
+    var updating by rememberSaveable { mutableStateOf(false) }
+    var reading by remember { mutableStateOf<Release?>(null) }
     LaunchedEffect(link) {
         if (link == null) return@LaunchedEffect
         // Rien ne doit cacher ce qu'on vient voir.
@@ -228,6 +235,8 @@ internal fun SkyScreen(
         searching = false
         camera = false
         trouble = null
+        updating = false
+        reading = null
         covers = if (link == Link.Tonight) listOf(Cover.TONIGHT) else emptyList()
         if (link is Link.Visit && link.target?.isIn(state.assets.catalog) != false) {
             // L'orbite se relit d'abord : sans elle, l'ISS n'est nulle part.
@@ -277,14 +286,14 @@ internal fun SkyScreen(
     }
     val accesses = rememberAccesses()
     val scope = rememberCoroutineScope()
-    var updating by rememberSaveable { mutableStateOf(false) }
+    // Dérivé : les réglages ne se recomposent pas à chaque bloc reçu.
+    val percent by remember(updater) { derivedStateOf { if (updater.stage == Stage.Downloading) (100 * updater.received / (updater.release?.apk?.size ?: 1)).toInt() else null } }
     Overlay(pages[Cover.SETTINGS.ordinal], { close(Cover.SETTINGS) }) {
         val release = updater.release
         SettingsScreen(
             state.assets, settings, save, accesses.granted.size,
             UpdateChoice(
-                "${updater.current}", release?.let { "${it.version}" }, updater.checking, updater.answer,
-                if (updater.stage == Stage.Downloading) updater.received.toFloat() / (release?.apk?.size ?: 1) else null,
+                "${updater.current}", release?.let { "${it.version}" }, updater.checking, updater.answer, percent,
                 onCheck = {
                     scope.launch {
                         updater.check(urgent = true)
@@ -311,7 +320,6 @@ internal fun SkyScreen(
     }
     val found = updater.release
     var declined by rememberSaveable { mutableStateOf<String?>(null) }
-    var reading by remember { mutableStateOf<Release?>(null) }
     // Panneau refermé, un téléchargement continue sans bruit ; il ne revient que s'il échoue.
     val busy = updater.stage.let { it !is Stage.Offered && it !is Stage.Failed && it !is Stage.Locked }
     LaunchedEffect(free, busy, found, updater.news, settings.postponed) {
@@ -382,8 +390,8 @@ internal fun SkyContent(
 ) {
     val density = LocalDensity.current
     val redNight = LocalRedNight.current
-    val covered = remember { Covered() }
-    val painter = remember(state, density, redNight, state.animate) { SkyPainter(state.assets, density, redNight, state.animate, covered.zones) }
+    val painter = remember(state, density, redNight, state.animate) { state.painter(density, redNight) }
+    val covered = painter.covered
     val aim = state.aim
     val constellation = state.assets.catalog.constellations[aim.constellation].name
     val description = stringResource(R.string.sky_description, listOf(aim.direction.lowercase(), aim.height).filter { it.isNotEmpty() }.joinToString(), constellation)
@@ -397,7 +405,9 @@ internal fun SkyContent(
     val align by rememberUpdatedState(camera.onAligned)
     val filmed by rememberUpdatedState(camera.on)
     val filming by remember(state, camera.on) { derivedStateOf { camera.on || state.immersion.amount > 0 } }
-    CardScaffold(state, portraits, onGuide = {
+    val sheet = rememberBottomSheetState(if (state.selection != null && !state.guiding) SheetValue.PartiallyExpanded else SheetValue.Hidden)
+    val flight = remember(state, sheet) { Flight(state, sheet) }
+    CardScaffold(state, sheet, flight, painter, portraits, onGuide = {
         view.feel(HapticFeedbackConstants.CONFIRM)
         state.guide()
     }, onTarget = ::choose) {
@@ -411,20 +421,27 @@ internal fun SkyContent(
             Canvas(Modifier.fillMaxSize().semantics { contentDescription = description }) {
                 if (hidden()) return@Canvas
                 state.view.resize(size.width, size.height)
-                painter.focus = state.aim.constellation
-                painter.selected = state.selection
-                painter.aimed = state.locked
-                painter.pass = state.pass
                 painter.hidden = layers
+                painter.gone = flight.target.takeIf { flight.shared }
+                painter.left = flight.left
                 rate.drawn(state.frameNanos)
-                drawIntoCanvas { painter.draw(it.nativeCanvas, state.view, state.ephemeris, state.shownPlace, state.epochMillis, state.frameNanos, state.immersion.amount) }
+                drawIntoCanvas { painter.draw(it.nativeCanvas, state) }
+                flight.look(painter)
             }
             val target = state.selection
             if (state.guiding && target != null) GuideSight(state, Modifier.fillMaxSize())
             val back = predictiveBack(state.guiding, state::stopGuiding)
             PredictiveBackHandler(camera.on && target == null) { events ->
-                events.collect {}
-                camera.onChange(false)
+                val immersion = state.immersion
+                try {
+                    events.collect { immersion.retreat = it.progress }
+                    camera.onChange(false)
+                    // La vue caméra se referme en moins d'une seconde ; au-delà, elle a été rouverte.
+                    withTimeoutOrNull(1500) { snapshotFlow { immersion.amount }.first { it == 0f } } ?: return@PredictiveBackHandler
+                    immersion.retreat = 0f
+                } finally {
+                    withContext(NonCancellable) { animate(immersion.retreat, 0f) { value, _ -> immersion.retreat = value } }
+                }
             }
             // Rendre la vue au téléphone ou, quand il la tient, oublier le recalage.
             val side: @Composable () -> Unit = {
@@ -452,12 +469,7 @@ internal fun SkyContent(
                     Header(state, constellation, showTime = (!arcOpen || target != null) && state.shifted)
                     PlaceButton(placeName, onPlace)
                 }
-                if (frames && rate.perSecond > 0) {
-                    Text(
-                        stringResource(R.string.frames, rate.perSecond), Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(horizontal = 24.dp, vertical = 20.dp).clearAndSetSemantics {},
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = .7f), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum", shadow = Shadow(Color(0x80000000), Offset.Zero, 14f)),
-                    )
-                }
+                if (frames) Frames(rate, Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(horizontal = 24.dp, vertical = 20.dp))
                 val calibrating = needsCalibration && state.pilot.following
                 if (maxWidth > maxHeight) {
                     // En paysage, l'arc et les commandes se partagent le bas de l'écran, le centre du ciel reste libre.
@@ -499,6 +511,15 @@ internal fun SkyContent(
     }
 }
 
+/** À part : lui seul se recompose quand la mesure change. */
+@Composable
+private fun Frames(rate: FrameRate, modifier: Modifier) {
+    if (rate.perSecond > 0) Text(
+        stringResource(R.string.frames, rate.perSecond), modifier.clearAndSetSemantics {}, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .7f),
+        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum", shadow = Shadow(Color(0x80000000), Offset.Zero, 14f)),
+    )
+}
+
 /** Avancement du geste retour, de 0 à 1 : la surface qu'il referme le suit. `onBack` est appelé si le geste va au bout. */
 @Composable
 private fun predictiveBack(enabled: Boolean, onBack: () -> Unit): Animatable<Float, AnimationVector1D> {
@@ -517,44 +538,67 @@ private fun predictiveBack(enabled: Boolean, onBack: () -> Unit): Animatable<Flo
 /** Pose sur le ciel la fiche de l'astre choisi : à mi-hauteur d'abord, puis tout entière si on la tire. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CardScaffold(state: SkyState, portraits: PortraitPainter, onGuide: () -> Unit, onTarget: (Target?) -> Unit, sky: @Composable () -> Unit) {
+private fun CardScaffold(state: SkyState, sheet: SheetState, flight: Flight, painter: SkyPainter, portraits: PortraitPainter, onGuide: () -> Unit, onTarget: (Target?) -> Unit, sky: @Composable () -> Unit) {
     val selection = state.selection
     val open = selection != null && !state.guiding
     // Garde le dernier astre à l'écran pendant que la fiche se referme.
     var shown by remember { mutableStateOf(selection) }
     if (selection != null) shown = selection
-    val sheet = rememberBottomSheetState(if (open) SheetValue.PartiallyExpanded else SheetValue.Hidden)
+    if (selection != null && flight.target != selection) {
+        // Un autre astre part du ciel, même si la fiche est déjà là.
+        if (state.animate) flight.leap = 0f
+        flight.target = selection
+    }
+    val spring = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
+    LaunchedEffect(selection) { if (selection != null) animate(flight.leap, 1f, animationSpec = spring) { value, _ -> flight.leap = value } }
     LaunchedEffect(open, selection) {
         if (open) sheet.partialExpand() else sheet.hide()
-        if (!open && selection == null) shown = null
+        if (!open && selection == null) {
+            shown = null
+            flight.target = null
+        }
     }
     LaunchedEffect(sheet) {
         // Tirée vers le bas jusqu'à disparaître, la fiche lâche l'astre.
         snapshotFlow { sheet.currentValue }.drop(1).collect { if (it == SheetValue.Hidden && !state.guiding && sheet.targetValue == SheetValue.Hidden) onTarget(null) }
     }
-    val back = predictiveBack(open) { state.select(null) }
+    PredictiveBackHandler(open) { events ->
+        try {
+            events.collect { flight.back.snapTo(it.progress) }
+            state.select(null)
+            // La fiche finit de descendre d'où le doigt l'a laissée.
+            snapshotFlow { sheet.currentValue == SheetValue.Hidden || state.selection != null }.first { it }
+        } finally {
+            withContext(NonCancellable) { flight.back.animateTo(0f) }
+        }
+    }
     BoxWithConstraints {
         val wide = maxWidth > maxHeight
         state.holdAt = if (wide) .28f else .33f
         val height = maxHeight
-        val slide = Modifier.graphicsLayer { translationY = back.value * 90.dp.toPx() }
+        val peek = height * if (wide) .56f else .57f
+        flight.floor = constraints.maxHeight.toFloat()
+        flight.rest = flight.floor - with(LocalDensity.current) { peek.toPx() }
+        // Le geste retour emporte la fiche ; son astre, lui, regagne le ciel.
+        val slide = Modifier.graphicsLayer { translationY = flight.back.value * .45f * peek.toPx() }
         BottomSheetScaffold(
             sheetContent = {
                 shown?.let {
                     // La poignée, transparente, garde ses actions pour TalkBack ; la fiche passe dessous et dessine la sienne.
                     val shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp)
                     Surface(slide.overHandle().heightIn(max = height * .88f), shape, MaterialTheme.colorScheme.surface) {
-                        TargetSheet(state, it, portraits, onGuide, onTarget)
+                        TargetSheet(state, it, portraits, onGuide, onTarget, flight = flight)
                     }
                 }
             },
             scaffoldState = rememberBottomSheetScaffoldState(sheet),
-            sheetPeekHeight = height * if (wide) .56f else .57f,
+            sheetPeekHeight = peek,
             sheetContainerColor = Color.Transparent,
             sheetShadowElevation = 0.dp,
             sheetDragHandle = { Spacer(Modifier.fillMaxWidth().height(HANDLE)) },
             containerColor = Color.Transparent,
         ) { sky() }
+        FlightLayer(flight, state, painter, portraits, Modifier.fillMaxSize())
     }
 }
 
@@ -567,12 +611,8 @@ private fun Modifier.overHandle() = layout { measurable, constraints ->
     layout(placeable.width, (placeable.height - lift).coerceAtLeast(0)) { placeable.place(0, -lift) }
 }
 
-/** Zones prises par l'habillage : [SkyPainter] n'y écrit aucun nom. */
-private class Covered {
-    val zones = arrayOfNulls<Rect>(3)
-}
-
-private fun Modifier.covers(covered: Covered, zone: Int) = onGloballyPositioned { covered.zones[zone] = it.boundsInRoot() }
+/** Place prise par l'habillage : le peintre du ciel n'y écrit aucun nom. */
+private fun Modifier.covers(covered: Array<Rect?>, zone: Int) = onGloballyPositioned { covered[zone] = it.boundsInRoot() }
 
 /** Assombrit le bas du ciel, en fondu, sous les commandes : lisibles même de jour. */
 private fun Modifier.bottomShade(redNight: Boolean) = drawWithCache {
@@ -593,14 +633,11 @@ private fun Header(state: SkyState, constellation: String, showTime: Boolean) {
     val small = MaterialTheme.typography.titleMedium.copy(shadow = shadow)
     // La description du ciel dit déjà tout.
     Column(Modifier.clearAndSetSemantics {}) {
-        AnimatedContent(aim.direction, transitionSpec = { fadeIn() togetherWith fadeOut() }) {
+        val swap = swap()
+        AnimatedContent(aim.direction, transitionSpec = { swap }) {
             Text(it, color = ink, style = MaterialTheme.typography.headlineLargeEmphasized.copy(shadow = shadow))
         }
-        Text(
-            stringResource(if (aim.altitude < 0) R.string.aim_below else R.string.aim_altitude, abs(aim.altitude)) + " · " + constellation,
-            color = ink.copy(alpha = .8f),
-            style = small,
-        )
+        Rolling(stringResource(if (aim.altitude < 0) R.string.aim_below else R.string.aim_altitude, abs(aim.altitude)) + " · " + constellation, small, ink.copy(alpha = .8f))
     }
     // L'arc replié, un ciel décalé dit encore son heure.
     if (showTime) {
@@ -618,8 +655,7 @@ private fun PlaceButton(name: String?, onClick: () -> Unit) {
     Row(
         Modifier
             .offset(x = (-12).dp)
-            .clip(CircleShape)
-            .clickable(onClickLabel = stringResource(R.string.place_action), role = Role.Button, onClick = onClick)
+            .tappable(CircleShape, stringResource(R.string.place_action), onClick)
             .heightIn(min = 48.dp)
             .padding(start = 10.dp, end = 16.dp),
         Arrangement.spacedBy(6.dp),
@@ -693,11 +729,15 @@ private fun SkyToolbar(canFollow: Boolean, camera: CameraChoice, arcOpen: Boolea
         ),
         expandedShadowElevation = 0.dp,
     ) {
-        IconButton(onSearch, IconButtonDefaults.shapes(), Modifier.size(48.dp)) {
+        fun click(open: () -> Unit) = {
+            view.feel(HapticFeedbackConstants.CONTEXT_CLICK)
+            open()
+        }
+        IconButton(click(onSearch), IconButtonDefaults.shapes(), Modifier.size(48.dp)) {
             Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search), tint = MaterialTheme.colorScheme.onSurface)
         }
         Spacer(Modifier.width(4.dp))
-        IconButton(onTonight, IconButtonDefaults.shapes(), Modifier.size(48.dp)) {
+        IconButton(click(onTonight), IconButtonDefaults.shapes(), Modifier.size(48.dp)) {
             Icon(painterResource(R.drawable.ic_tonight), stringResource(R.string.tonight), tint = MaterialTheme.colorScheme.onSurface)
         }
         Spacer(Modifier.width(4.dp))
@@ -719,7 +759,7 @@ private fun SkyToolbar(canFollow: Boolean, camera: CameraChoice, arcOpen: Boolea
             onRedNight(it)
         }
         Spacer(Modifier.width(4.dp))
-        IconButton(onSettings, IconButtonDefaults.shapes(), Modifier.size(48.dp)) {
+        IconButton(click(onSettings), IconButtonDefaults.shapes(), Modifier.size(48.dp)) {
             Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings), tint = MaterialTheme.colorScheme.onSurface)
         }
     }

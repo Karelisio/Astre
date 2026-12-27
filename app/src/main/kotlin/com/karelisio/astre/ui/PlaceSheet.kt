@@ -1,8 +1,8 @@
 package com.karelisio.astre.ui
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.animation.ValueAnimator
+import android.annotation.SuppressLint
 import android.content.Context
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -10,7 +10,6 @@ import androidx.activity.result.contract.ActivityResultContracts.RequestPermissi
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -110,7 +109,7 @@ internal class Locator(private val context: Context, private val scope: Coroutin
     /** Une ville choisie entre-temps l'emporte. */
     fun cancel() {
         search?.cancel()
-        if (state == Locating.SEARCHING) state = Locating.IDLE
+        state = Locating.IDLE
     }
 }
 
@@ -256,9 +255,8 @@ private fun ColumnScope.PlaceSearch(
                 Modifier
                     .animateItem()
                     .fillMaxWidth()
-                    .clip(shape)
+                    .tappable(shape) { onCity(city) }
                     .background(colors.surfaceContainerHigh)
-                    .clickable { onCity(city) }
                     .heightIn(min = 60.dp)
                     .padding(horizontal = 20.dp, vertical = 10.dp),
                 Arrangement.Center,

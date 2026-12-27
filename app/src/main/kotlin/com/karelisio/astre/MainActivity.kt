@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewTreeObserver
 import android.view.WindowManager
+import android.window.SplashScreenView
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -18,8 +19,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -35,11 +39,11 @@ import com.karelisio.astre.sky.Compass
 import com.karelisio.astre.sky.SkyAssets
 import com.karelisio.astre.sky.SkyState
 import com.karelisio.astre.ui.NightTheme
-import androidx.compose.runtime.saveable.rememberSaveable
-import com.karelisio.astre.update.Updater
-import com.karelisio.astre.ui.vibrate
-import com.karelisio.astre.ui.WelcomeScreen
 import com.karelisio.astre.ui.SkyScreen
+import com.karelisio.astre.ui.WelcomeScreen
+import com.karelisio.astre.ui.kindle
+import com.karelisio.astre.ui.vibrate
+import com.karelisio.astre.update.Updater
 import com.karelisio.astre.widget.previewWidget
 import com.karelisio.astre.widget.refreshWidgets
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +57,9 @@ private val DefaultPlace = Place(48.8566, 2.3522)
 
 class MainActivity : ComponentActivity() {
     private var settings by mutableStateOf<Settings?>(null)
+
+    /** L'écran de démarrage, que le système nous confie quand il a fini. */
+    private var splash by mutableStateOf<SplashScreenView?>(null)
 
     /** Demandé par une notification ou le widget. */
     private var link by mutableStateOf<Link?>(null)
@@ -70,6 +77,7 @@ class MainActivity : ComponentActivity() {
         }
         lifecycleScope.launch { store.settings.collect { settings = it } }
         waitForSettings()
+        splashScreen.setOnExitAnimationListener { splash = it }
         // Rouverte depuis les applis récentes, elle reçoit encore la vieille demande.
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) link = intent.takeLink()
         setContent {
@@ -87,13 +95,24 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            val density = LocalDensity.current
             val sky by produceState<SkyState?>(null) {
                 value = withContext(Dispatchers.Default) {
-                    SkyState(SkyAssets.of(applicationContext), settings.spot?.place ?: DefaultPlace, ValueAnimator.areAnimatorsEnabled())
+                    SkyState(SkyAssets.of(applicationContext), settings.spot?.place ?: DefaultPlace, ValueAnimator.areAnimatorsEnabled()).apply {
+                        prepare(density, settings.redNight)
+                        rise()
+                    }
                 }
+            }
+            LaunchedEffect(splash, sky != null || welcoming) {
+                if (sky == null && !welcoming) return@LaunchedEffect
+                // Une image d'abord : dessous, le ciel est là.
+                withFrameNanos {}
+                splash?.kindle(settings.redNight) { splash = null }
             }
             LaunchedEffect(sky, settings.spot) { settings.spot?.let { sky?.moveTo(it.place) } }
             LaunchedEffect(sky, settings.spot) { sky?.let { keepFresh(it, settings.spot?.place ?: DefaultPlace) } }
+            LaunchedEffect(link) { if (link != null) welcoming = false }
             LaunchedEffect(settings.alerts, settings.spot) { Alerts(applicationContext).plan() }
             LaunchedEffect(sky) { sky?.let { keepWidgets(it) } }
             LaunchedEffect(settings.redNight) {

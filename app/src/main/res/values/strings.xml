@@ -278,7 +278,7 @@
     <string name="update_state_none">Astre est à jour : %1$s est la dernière version.</string>
     <string name="update_state_offline">Pas de réponse. Vérifie ta connexion, puis réessaie.</string>
     <string name="update_state_error">GitHub a mal répondu. Réessaie plus tard.</string>
-    <string name="update_state_soon">Déjà demandé il y a un instant. Laisse souffler GitHub une minute.</string>
+    <string name="update_state_soon">Déjà demandé il y a peu. Réessaie plus tard.</string>
     <string name="update_state_downloading">Téléchargement : %1$d %%</string>
     <string name="update_title">Astre %1$s est là</string>
     <string name="update_install">Installer</string>

@@ -15,6 +15,9 @@ import org.robolectric.annotation.Config
 /** Long à charger : partagé par toutes les captures. */
 val TestAssets by lazy { SkyAssets(RuntimeEnvironment.getApplication()) }
 
+/** Le même téléphone en demi-définition, pour les films : le ciel se peint bien plus vite. */
+const val HALF = "fr-rFR-w411dp-h891dp-port-hdpi"
+
 /** Téléphone simulé commun à toutes les captures. SDK 35 : le plus récent que Robolectric fait tourner sur le JDK 17 de la CI. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "fr-rFR-w411dp-h891dp-port-xxhdpi")

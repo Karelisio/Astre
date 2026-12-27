@@ -7,7 +7,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +51,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
@@ -320,7 +320,7 @@ private fun portholeColor() = if (LocalRedNight.current) Color(0xFF140000) else 
 private fun PageRow(title: String, detail: String, onClick: (() -> Unit)?, art: @Composable () -> Unit) {
     val action = stringResource(R.string.tonight_see)
     Row(
-        Modifier.fillMaxWidth().then(if (onClick == null) Modifier else Modifier.clickable(onClickLabel = action, role = Role.Button, onClick = onClick))
+        Modifier.fillMaxWidth().then(if (onClick == null) Modifier else Modifier.tappable(RectangleShape, action, onClick))
             .heightIn(min = 72.dp).padding(horizontal = 24.dp, vertical = 8.dp),
         Arrangement.spacedBy(16.dp),
         Alignment.CenterVertically,

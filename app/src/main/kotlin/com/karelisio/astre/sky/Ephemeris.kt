@@ -15,17 +15,17 @@ import java.time.Instant
 import kotlin.math.sin
 
 /**
- * Le ciel et sa lumière à un instant donné. Construit hors du fil principal, puis lu par le dessin. `light` : hauteur du Soleil
- * à garder pour la lumière, quand le temps file trop vite pour montrer chaque jour.
+ * Le ciel et sa lumière à un instant donné. Construit hors du fil principal, puis lu par le dessin. Pendant un long
+ * voyage dans le temps, `turned` : l'instant dont la voûte a l'orientation ; `moon` : part de clarté laissée à la Lune.
  */
-class Ephemeris(instant: Instant, place: Place, atmosphere: Atmosphere, light: Float? = null, orbit: Orbit? = null) {
-    val sky = Sky(instant, place, orbit)
+class Ephemeris(instant: Instant, place: Place, atmosphere: Atmosphere, orbit: Orbit? = null, turned: Long = instant.toEpochMilli(), moon: Float = 1f) {
+    val sky = Sky(instant, place, orbit).apply { orient(turned, place) }
 
     /** Lumière du ciel autour du Soleil : voir [Atmosphere.fill]. */
     val light: BitmapShader
     val sunTint = FloatArray(3)
     val moonTint = FloatArray(3)
-    val sunAltitude = light ?: sky.altitude(sky.directions, SolarBody.SUN.ordinal)
+    val sunAltitude = sky.altitude(sky.directions, SolarBody.SUN.ordinal)
 
     /** Magnitude la plus faible visible au zénith. */
     val faintest: Float
@@ -38,7 +38,7 @@ class Ephemeris(instant: Instant, place: Place, atmosphere: Atmosphere, light: F
         atmosphere.tint(sunAltitude, sunTint)
         atmosphere.tint(moonAltitude, moonTint)
         val lit = sky.illumination[SolarBody.MOON.ordinal]
-        faintest = faintestMagnitude(sunAltitude) - 1.4f * lit * lit * (3 * sin(moonAltitude / DEGREES)).coerceIn(0f, 1f)
+        faintest = faintestMagnitude(sunAltitude) - 1.4f * moon * lit * lit * (3 * sin(moonAltitude / DEGREES)).coerceIn(0f, 1f)
     }
 }
 

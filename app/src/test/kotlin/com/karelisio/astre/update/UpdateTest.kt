@@ -50,6 +50,7 @@ class UpdateTest {
     fun restore() {
         fetch = fetched
         connect = connected
+        patience = 700
     }
 
     private fun asset(name: String = "astre.apk", url: String = LINK, size: Any = 1000, digest: String = "null") = """{"name":"$name","size":$size,"digest":$digest,"browser_download_url":"$url"}"""
@@ -139,6 +140,7 @@ class UpdateTest {
     private val visited = ArrayList<Pair<String, String?>>()
 
     private fun serve(reply: (URL, String?) -> Reply) {
+        patience = 1
         connect = { url ->
             object : HttpURLConnection(url) {
                 private val answer by lazy {
@@ -188,6 +190,42 @@ class UpdateTest {
         visited.clear()
         receive(apk, file) {}
         assertTrue(visited.isEmpty())
+    }
+
+    @Test
+    fun `une reprise impossible repart de zero`() = runBlocking {
+        val whole = { Reply(200, ByteArrayInputStream(bytes)) }
+        val replies = mapOf<String, () -> Reply>(
+            // La reprise est ignorée : tout revient, et remplace le début déjà reçu.
+            "tout" to whole,
+            "ailleurs" to { Reply(206, ByteArrayInputStream(bytes, 10, 1000), mapOf("Content-Range" to "bytes 10-1009/${bytes.size}")) },
+            "sans en-tête" to { Reply(206, ByteArrayInputStream(bytes, 10, 1000)) },
+            "refus" to { Reply(416) },
+        )
+        for ((name, reply) in replies) {
+            val file = File(folder.root, "$name.apk")
+            var first = true
+            visited.clear()
+            serve { url, range ->
+                if (url.host == "github.com") redirect
+                else if (range != null) reply()
+                else if (first) Reply(200, cutAfter(70_000)).also { first = false }
+                else whole()
+            }
+            receive(apk, file) {}
+            assertArrayEquals(name, bytes, file.readBytes())
+            assertEquals(name, "bytes=70000-", visited.mapNotNull { it.second }.distinct().single())
+        }
+    }
+
+    @Test
+    fun `apres trois nouveaux essais, on renonce en gardant le debut`() {
+        val file = File(folder.root, "a.apk")
+        serve { url, range -> if (url.host == "github.com") redirect else if (range == null) Reply(200, cutAfter(70_000)) else throw IOException("plus de réseau") }
+        assertThrows(IOException::class.java) { runBlocking { receive(apk, file) {} } }
+        assertEquals(70_000, file.length())
+        // La coupure, puis trois essais.
+        assertEquals(4, visited.count { "github.com" !in it.first })
     }
 
     @Test

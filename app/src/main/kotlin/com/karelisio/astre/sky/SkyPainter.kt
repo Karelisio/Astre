@@ -8,6 +8,7 @@ import android.graphics.BlendMode
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.RadialGradient
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -25,6 +26,7 @@ import com.karelisio.astre.astro.SolarBody
 import com.karelisio.astre.astro.Target
 import com.karelisio.astre.data.Layer
 import kotlin.math.abs
+import kotlin.math.acos
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
@@ -46,6 +48,10 @@ class SkyAssets(context: Context) {
     internal val isProper = BooleanArray(catalog.size) { catalog.properName(it) != null }
     internal val constellationNames = Array(catalog.constellations.size) { catalog.constellations[it].name.uppercase() }
     internal val grounds = arrayOf("lune", "mars", "mercure").associateWith { context.assets.open("$it.webp").use(BitmapFactory::decodeStream) }
+
+    /** Texture des montagnes, prête à être lue par le fond. */
+    internal val ridges = floatShader(relief.heights, Relief.SIZE, Shader.TileMode.REPEAT)
+    internal val tracings = catalog.constellations.map { Tracing(it.lines, catalog::separation) }
     internal val font: Typeface = context.resources.getFont(R.font.jost)
 
     companion object {
@@ -91,16 +97,26 @@ class SkyPainter(
     density: Density,
     private val red: Boolean,
     private val animate: Boolean,
-    private val covered: Array<Rect?>,
+    val covered: Array<Rect?> = arrayOfNulls(3),
 ) {
     private val catalog = assets.catalog
     private val dp = density.density
+    private val fontScale = density.fontScale
     val mesh = SkyMesh(catalog, assets.relief, dp, red)
 
     private val trail = Trail(dp, red)
 
-    /** Constellation à mettre en valeur, ou -1. */
+    /** Constellation au centre de l'écran, ou -1. Quand elle y reste, elle se trace. */
     var focus = -1
+    private val gaze = Focus()
+
+    /** Poids de la Lune et des planètes, et de l'ISS : voir [SkyState.wander]. */
+    var wander = 1f
+    var orbiting = 1f
+
+    /** Astre parti vers sa fiche, et ce qu'il en reste dans le ciel, de 0 à 1. */
+    var gone: Target? = null
+    var left = 1f
 
     /** Astre choisi, entouré d'un repère. */
     var selected: Target? = null
@@ -150,6 +166,17 @@ class SkyPainter(
 
     private val polaris = assets.starNames.indexOf("Étoile polaire")
     private val glow = FloatArray(constellationWidths.size)
+
+    /** Depuis combien de secondes chaque constellation se trace. */
+    private val traced = FloatArray(glow.size)
+    private val pen = FloatArray(4 * 64)
+    private val ripple = FloatArray(3)
+    private val wavePaint = Paint().apply { blendMode = BlendMode.PLUS }
+    private val waveMatrix = Matrix()
+    private val waveShader = RadialGradient(
+        0f, 0f, 1f, intArrayOf(0, shade(if (red) 0xFF0000 else 0x5C7CFF, .10f), shade(if (red) 0xFF0000 else GOLD, .38f), shade(if (red) 0xFF0000 else 0xFFF6E4, .95f), shade(if (red) 0xFF0000 else GOLD, .3f), 0),
+        floatArrayOf(.45f, .78f, .915f, .945f, .965f, 1f), Shader.TileMode.CLAMP,
+    )
     private val sun = FloatArray(3)
     private val moon = FloatArray(3)
     private val moonLight = FloatArray(3)
@@ -168,7 +195,7 @@ class SkyPainter(
     private var shadow = 0f
 
     init {
-        background.setInputBuffer("relief", floatShader(assets.relief.heights, Relief.SIZE, Shader.TileMode.REPEAT))
+        background.setInputBuffer("relief", assets.ridges)
         background.setInputBuffer(
             "milkyWay",
             BitmapShader(assets.milkyWay, Shader.TileMode.REPEAT, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_LINEAR },
@@ -179,11 +206,29 @@ class SkyPainter(
         background.setFloatUniform("red", if (red) 1f else 0f)
     }
 
+    internal fun fits(density: Density, red: Boolean, animate: Boolean) = density.density == dp && density.fontScale == fontScale && red == this.red && animate == this.animate
+
+    /** Le ciel tel que le montre l'écran. */
+    fun draw(canvas: Canvas, state: SkyState) {
+        focus = state.aim.constellation
+        selected = state.selection
+        // L'astre vient d'être trouvé : l'onde part de lui.
+        if (state.locked && !aimed && animate) mesh.wave.start(state.direction[0], state.direction[1], state.direction[2])
+        aimed = state.locked
+        pass = state.pass
+        wander = state.wander
+        mesh.peopled = state.peopled
+        orbiting = state.orbiting
+        mesh.sweep = if (animate) state.spin * EXPOSURE else 0f
+        draw(canvas, state.view, state.ephemeris, state.shownPlace, state.epochMillis, state.frameNanos, state.immersion.amount, state.skyMillis)
+    }
+
     /**
      * `nanos` : horloge des images, pour les animations. `image` : de 0, tout dessiner, à 1, ne rien peindre sous les tracés, posés sur
-     * l'image de l'appareil photo ; ils s'y montrent même en plein jour. La vue doit avoir la taille du canevas.
+     * l'image de l'appareil photo ; ils s'y montrent même en plein jour. `skyMillis` : voir [SkyState]. La vue doit avoir la taille du
+     * canevas.
      */
-    fun draw(canvas: Canvas, view: Viewpoint, ephemeris: Ephemeris, place: Place, epochMillis: Long, nanos: Long, image: Float = 0f) {
+    fun draw(canvas: Canvas, view: Viewpoint, ephemeris: Ephemeris, place: Place, epochMillis: Long, nanos: Long, image: Float = 0f, skyMillis: Long = epochMillis) {
         val seconds = ((nanos - lastNanos) / 1e9f).coerceIn(0f, .1f)
         val ease = if (animate && lastNanos != 0L) 1 - exp(-seconds / .12f) else 1f
         lastNanos = nanos
@@ -194,7 +239,10 @@ class SkyPainter(
         }
         mesh.land = shown[Layer.LAND.ordinal]
         val sky = ephemeris.sky
-        sky.orient(epochMillis, place)
+        sky.orient(skyMillis, place)
+        // Parti vers sa fiche, l'astre laisse sa place vide.
+        mesh.gone = (gone as? Target.Star)?.index ?: -1
+        mesh.left = left
         val faintest = ephemeris.faintest + (CITY_SKY - ephemeris.faintest).coerceAtLeast(0f) * image
         mesh.open = image > .5f
         mesh.aim(view, sky, faintest)
@@ -206,6 +254,7 @@ class SkyPainter(
         val clock = if (animate) nanos % 3_600_000_000_000 / 1e9f else -1f
         mesh.prepare(view, sky, clock, bodyX[moonIndex], bodyY[moonIndex], if (bodyAlpha[moonIndex] > 0) bodyRadius[moonIndex] else 0f)
         for (i in moonIndex + 1 until bodyNames.size) {
+            mesh.streak(view, sky.directions[3 * i], sky.directions[3 * i + 1], sky.directions[3 * i + 2], bodyX[i], bodyY[i], bodyRadius[i] * 2.4f, bodyAlpha[i], if (red) 0xFF0000 else BodyColors[i])
             mesh.add(bodyX[i], bodyY[i], bodyRadius[i] * 6, if (red) 0xFF0000 else BodyColors[i], bodyAlpha[i] * .75f)
         }
         val lit = locateStation(view, sky, epochMillis)
@@ -215,9 +264,17 @@ class SkyPainter(
             mesh.add(stationX, stationY, 2.4f * shine, if (red) 0xFF0000 else STATION, .35f)
         }
         if (image < 1) drawBackground(canvas, view, ephemeris, image)
-        drawLines(canvas, seconds, ghost, image)
+        if (mesh.wave.running) {
+            mesh.wave.advance(seconds)
+            if (image > 0) drawWave(canvas, view, image)
+        }
+        drawLines(canvas, view, seconds, ghost, image)
         if (Layer.STATION in hidden && selected != Target.Iss) trail.pass = null
         trail.draw(canvas, view, epochMillis, seconds, ghost, animate)
+        val streaks = mesh.streaks
+        if (streaks.count > 0) canvas.drawVertices(
+            Canvas.VertexMode.TRIANGLES, 12 * streaks.count, streaks.vertices, 0, streaks.texture, 0, streaks.colors, 0, null, 0, 0, starPaint,
+        )
         canvas.drawVertices(
             Canvas.VertexMode.TRIANGLES, 6 * mesh.triangles, mesh.vertices, 0, mesh.texture, 0, mesh.colors, 0, null, 0, 0, starPaint,
         )
@@ -237,6 +294,7 @@ class SkyPainter(
 
     private fun locateBodies(view: Viewpoint, sky: Sky, faintest: Float, ghost: Float) {
         val moonIndex = SolarBody.MOON.ordinal
+        val away = (gone as? Target.Body)?.index ?: -1
         for (i in bodyNames.indices) {
             val x = sky.directions[3 * i]
             val y = sky.directions[3 * i + 1]
@@ -254,7 +312,7 @@ class SkyPainter(
             val magnitude = sky.magnitude[i]
             // Les planètes sont grossies, d'autant plus qu'elles sont brillantes, jusqu'à ce que le zoom les montre en vrai.
             val least = if (i == 0) 9f else if (i == moonIndex) 11f else (2.9f - .42f * magnitude).coerceIn(1.5f, 4.6f) * (1 + .1f * mesh.zoom)
-            bodyRadius[i] = max(real, least * dp)
+            bodyRadius[i] = max(real, least * dp) * (if (i == moonIndex) wander.coerceAtLeast(.001f) else 1f) * if (i == away) left.coerceAtLeast(.001f) else 1f
             // Uranus et Neptune n'apparaissent qu'en zoomant.
             val seen = ((max(faintest, mesh.limit) + 1.6f * mesh.zoom - magnitude) / 1.5f).coerceIn(if (magnitude < 4) ghost else 0f, 1f)
             // Un astre caché par le relief ne transparaît pas derrière les commandes.
@@ -262,7 +320,7 @@ class SkyPainter(
             if (view.project(east, north, up) && (clear > .5f || !isCovered(view.x, view.y))) {
                 bodyX[i] = view.x
                 bodyY[i] = view.y
-                bodyAlpha[i] = clear * if (i <= moonIndex) 1f else seen
+                bodyAlpha[i] = clear * (if (i == 0) 1f else wander) * (if (i <= moonIndex) 1f else seen) * if (i == away) left else 1f
             } else {
                 bodyAlpha[i] = 0f
             }
@@ -275,7 +333,7 @@ class SkyPainter(
         if (Layer.STATION in hidden && selected != Target.Iss) return false
         val (east, north, up) = sky.iss.direction
         // Sous l'horizon, l'ISS n'est nulle part.
-        stationAlpha = if (up > 0 && view.project(east, north, up)) mesh.clearance(sky.matrix, sky.station[0], sky.station[1], sky.station[2], up) else 0f
+        stationAlpha = if (up > 0 && view.project(east, north, up)) orbiting * (if (gone == Target.Iss) left else 1f) * mesh.clearance(sky.matrix, sky.station[0], sky.station[1], sky.station[2], up) else 0f
         if (stationAlpha == 0f) return false
         stationX = view.x
         stationY = view.y
@@ -313,10 +371,14 @@ class SkyPainter(
         background.setFloatUniform("moonFrame", toMoon)
         background.setFloatUniform("moonTint", ephemeris.moonTint)
         background.setFloatUniform("moonRadius", bodyRadius[moonIndex] * pixel)
-        background.setFloatUniform("moonGlow", ephemeris.sky.illumination[moonIndex] * (1 - day) * (view.field / 24).coerceIn(.2f, 1f))
-        background.setFloatUniform("dark", dark * dark * shown[Layer.MILKY_WAY.ordinal])
+        background.setFloatUniform("moonGlow", ephemeris.sky.illumination[moonIndex] * (1 - day) * (view.field / 24).coerceIn(.2f, 1f) * wander)
+        background.setFloatUniform("dark", dark * dark * shown[Layer.MILKY_WAY.ordinal] * mesh.peopled * mesh.peopled)
         background.setFloatUniform("land", shown[Layer.LAND.ordinal])
         background.setFloatUniform("day", day * day)
+        val wave = mesh.wave
+        if (wave.running) for (i in 0 until 3) ripple[i] = view.axes[3 * i] * wave.center[0] + view.axes[3 * i + 1] * wave.center[1] + view.axes[3 * i + 2] * wave.center[2]
+        background.setFloatUniform("wave", ripple)
+        background.setFloatUniform("crest", if (wave.running) wave.radius else 0f, wave.width, if (wave.running) wave.light else 0f, wave.push)
         if (light !== ephemeris.light) {
             light = ephemeris.light
             background.setInputBuffer("light", ephemeris.light)
@@ -326,21 +388,93 @@ class SkyPainter(
         canvas.drawPaint(backgroundPaint)
     }
 
-    private fun drawLines(canvas: Canvas, seconds: Float, ghost: Float, image: Float) {
-        val ease = if (animate) 1 - exp(-seconds / .25f) else 1f
+    private fun drawLines(canvas: Canvas, view: Viewpoint, seconds: Float, ghost: Float, image: Float) {
         val ink = if (red) 0xE00000 else if (ghost < .6f) 0xFFFFFF else if (image > .5f) 0xD6E0FF else 0xA9BCF5
-        val chosen = (selected as? Target.Figure)?.index ?: focus
+        val figure = (selected as? Target.Figure)?.index ?: -1
+        val risen = ((mesh.peopled - .66f) / .34f).coerceIn(0f, 1f)
+        // Quand la voûte file, les figures s'effacent derrière le filé ; elles se retracent à l'arrivée.
+        val calm = 1 - ((abs(mesh.sweep) - .02f) / .1f).coerceIn(0f, 1f)
+        gaze.advance(if (calm < 1) -1 else focus, if (animate) seconds else 10f)
+        val chosen = if (figure >= 0) figure else gaze.current
         for (c in glow.indices) {
-            glow[c] += ((if (c == chosen) 1f else 0f) - glow[c]) * ease
-            val kept = if ((selected as? Target.Figure)?.index == c) 1f else shown[Layer.LINES.ordinal]
-            val strength = kept * max(rankStrength(catalog.constellations[c].rank), glow[c]) * ghost * (.27f + .33f * glow[c] + .33f * image)
-            if (strength < .01f) continue
-            if (image > 0) shadeLines(canvas, mesh.lines, 4 * mesh.starts[c], 4 * mesh.visible[c], strength * image)
-            linePaint.color = if (selected != null && c == chosen) shade(if (red) 0xFF0000 else GOLD, .85f * glow[c] * ghost) else shade(ink, strength)
-            canvas.drawLines(mesh.lines, 4 * mesh.starts[c], 4 * mesh.visible[c], linePaint)
-            linePaint.color = shade(ink, strength * .4f)
-            canvas.drawLines(mesh.lines, 4 * (mesh.starts[c + 1] - mesh.buried[c]), 4 * mesh.buried[c], linePaint)
+            val goal = if (c == chosen) 1f else 0f
+            glow[c] = if (!animate) goal else glow[c] + (goal - glow[c]) * (1 - exp(-seconds / if (goal > glow[c]) .14f else .32f))
+            if (glow[c] < .02f) traced[c] = 0f
+            val constellation = catalog.constellations[c]
+            val kept = if (figure == c) 1f else shown[Layer.LINES.ordinal]
+            val strength = kept * rankStrength(constellation.rank) * ghost * (.27f + .33f * image) * (.25f + .75f * calm) * risen
+            if (strength > .01f) {
+                if (image > 0) shadeLines(canvas, mesh.lines, 4 * mesh.starts[c], 4 * mesh.visible[c], strength * image)
+                linePaint.color = shade(ink, strength)
+                canvas.drawLines(mesh.lines, 4 * mesh.starts[c], 4 * mesh.visible[c], linePaint)
+                linePaint.color = shade(ink, strength * .4f)
+                canvas.drawLines(mesh.lines, 4 * (mesh.starts[c + 1] - mesh.buried[c]), 4 * mesh.buried[c], linePaint)
+            }
+            if (c == chosen) traced[c] += if (animate) seconds else 60f
+            val lit = kept * glow[c] * ghost * risen * if ((gone as? Target.Figure)?.index == c) left else 1f
+            if (lit > .01f) trace(canvas, view, c, lit, image, if (red) 0xFF0000 else if (figure == c) GOLD else 0xC6D3FF)
         }
+    }
+
+    /** La figure qui se trace : traits lumineux jusqu'à la plume, étoiles qui s'allument quand elle les atteint. */
+    private fun trace(canvas: Canvas, view: Viewpoint, c: Int, strength: Float, image: Float, ink: Int) {
+        val tracing = assets.tracings[c]
+        val time = traced[c] / traceSeconds(tracing)
+        val first = mesh.starts[c]
+        val last = mesh.starts[c + 1] - mesh.buried[c]
+        drawTrace(canvas, tracing, time, first, first + mesh.visible[c], strength, image, ink)
+        drawTrace(canvas, tracing, time, last, mesh.starts[c + 1], .4f * strength, image, ink)
+        for (i in tracing.stars.indices) {
+            val since = (time - tracing.reached[i]) * traceSeconds(tracing)
+            if (since !in 0f..1.2f) continue
+            val star = tracing.stars[i]
+            if (!mesh.locate(view, star)) continue
+            // L'éclat monte d'un coup et retombe doucement.
+            val flash = strength * (since / .05f).coerceAtMost(1f) * exp(-since / .3f)
+            val size = (26 - 3.2f * catalog.magnitude[star].coerceIn(0f, 5f)) * dp
+            mesh.add(mesh.foundX, mesh.foundY, size * (.75f + .5f * flash), if (red) 0xFF0000 else 0xFFF3D9, flash)
+        }
+    }
+
+    private fun drawTrace(canvas: Canvas, tracing: Tracing, time: Float, from: Int, until: Int, strength: Float, image: Float, ink: Int) {
+        var count = 0
+        for (slot in from until until) {
+            val link = mesh.links[slot]
+            val share = tracing.share(link, time)
+            if (share == 0f || count == pen.size) continue
+            val back = if (tracing.backward[link]) 2 else 0
+            val x = mesh.lines[4 * slot + back]
+            val y = mesh.lines[4 * slot + back + 1]
+            val headX = x + (mesh.lines[4 * slot + 2 - back] - x) * share
+            val headY = y + (mesh.lines[4 * slot + 3 - back] - y) * share
+            pen[count++] = x
+            pen[count++] = y
+            pen[count++] = headX
+            pen[count++] = headY
+            // Une lueur autour du trait, de la texture des étoiles : elle se fond dans le ciel.
+            mesh.streaks.add(x, y, .34f * strength, headX, headY, .34f * strength, 7 * dp, ink)
+            if (share < 1) mesh.add(headX, headY, 13 * dp, if (red) 0xFF0000 else 0xFFF3D9, .9f * strength)
+        }
+        if (count == 0) return
+        if (image > 0) shadeLines(canvas, pen, 0, count, strength * image)
+        linePaint.strokeWidth = 1.3f * dp
+        linePaint.color = shade(ink, .66f * strength)
+        canvas.drawLines(pen, 0, count, linePaint)
+        linePaint.strokeWidth = 1.1f * dp
+    }
+
+    /** Sur l'image de l'appareil photo, il n'y a pas de fond à soulever : l'onde est un anneau de lumière. */
+    private fun drawWave(canvas: Canvas, view: Viewpoint, image: Float) {
+        val wave = mesh.wave
+        if (!view.project(wave.center[0], wave.center[1], wave.center[2])) return
+        val angle = min(wave.radius + wave.width, 1.4f)
+        val radius = view.scale * sin(angle) / (view.bend + cos(angle)).coerceAtLeast(.1f)
+        waveMatrix.setScale(radius, radius)
+        waveMatrix.postTranslate(view.x, view.y)
+        waveShader.setLocalMatrix(waveMatrix)
+        wavePaint.shader = waveShader
+        wavePaint.alpha = (255 * wave.light * image).toInt()
+        canvas.drawCircle(view.x, view.y, radius, wavePaint)
     }
 
     /** Un liseré sombre détache les traits d'une image claire. */
@@ -400,30 +534,10 @@ class SkyPainter(
     private fun drawMark(canvas: Canvas, view: Viewpoint, sky: Sky, seconds: Float, nanos: Long) {
         val target = selected ?: return
         settle += (1 - settle) * (1 - exp(-seconds / .16f))
-        val x: Float
-        val y: Float
-        val body: Float
-        when (target) {
-            is Target.Figure -> return
-            is Target.Body -> {
-                if (bodyAlpha[target.index] <= 0f) return
-                x = bodyX[target.index]
-                y = bodyY[target.index]
-                body = bodyRadius[target.index] * if (target.body == SolarBody.SATURN) 1.8f else 1f
-            }
-            is Target.Star -> {
-                if (!view.project(sky, catalog.directions, target.index)) return
-                x = view.x
-                y = view.y
-                body = markBody(catalog.magnitude[target.index]) * dp
-            }
-            Target.Iss -> {
-                if (stationAlpha <= 0f) return
-                x = stationX
-                y = stationY
-                body = 5 * dp
-            }
-        }
+        if (target is Target.Figure || !locate(view, sky, target)) return
+        val x = spotX
+        val y = spotY
+        val body = spotRadius
         val inner = body + (7 + 26 * (1 - settle)) * dp
         val ink = if (red) 0xFF0000 else GOLD
         for (i in 0 until 4) {
@@ -443,6 +557,49 @@ class SkyPainter(
         ringPaint.strokeWidth = 1.2f * dp
         val ring = inner + 4 * dp
         for (i in 0 until 4) canvas.drawArc(x - ring, y - ring, x + ring, y + ring, turn + 90 * i + 14, 52f, false, ringPaint)
+    }
+
+    /** Place d'un astre sur l'écran, et son rayon, tels que [locate] vient de les trouver. */
+    var spotX = 0f
+        private set
+    var spotY = 0f
+        private set
+    var spotRadius = 0f
+        private set
+
+    /** Cherche un astre selon la dernière image dessinée ; faux s'il est derrière ou caché. Pour une constellation, le rayon de sa figure. */
+    fun locate(view: Viewpoint, sky: Sky, target: Target): Boolean {
+        when (target) {
+            is Target.Figure -> {
+                if (!view.project(sky, catalog.centers, target.index)) return false
+                spotRadius = 0f
+                val x = view.x
+                val y = view.y
+                for (star in assets.tracings[target.index].stars) if (mesh.locate(view, star)) spotRadius = max(spotRadius, max(abs(mesh.foundX - x), abs(mesh.foundY - y)))
+                spotX = x
+                spotY = y
+                return true
+            }
+            is Target.Body -> {
+                if (bodyAlpha[target.index] <= 0f && target != gone) return false
+                spotX = bodyX[target.index]
+                spotY = bodyY[target.index]
+                spotRadius = bodyRadius[target.index] * if (target.body == SolarBody.SATURN) 1.8f else 1f
+            }
+            is Target.Star -> {
+                if (!view.project(sky, catalog.directions, target.index)) return false
+                spotX = view.x
+                spotY = view.y
+                spotRadius = markBody(catalog.magnitude[target.index]) * dp
+            }
+            Target.Iss -> {
+                if (stationAlpha <= 0f && target != gone) return false
+                spotX = stationX
+                spotY = stationY
+                spotRadius = 5 * dp
+            }
+        }
+        return true
     }
 
     /** L'astre affiché sous un doigt, ou null : un nom d'abord, puis l'astre le plus remarquable à portée. Selon la dernière image dessinée. */
@@ -527,6 +684,8 @@ class SkyPainter(
         val chosen = selected
         val star = if (chosen is Target.Star) chosen.index else -1
         if (star >= 0) drawStarName(canvas, view, sky, star, 9f, true)
+        // Un ciel qui se peuple se tait encore.
+        if (mesh.peopled < .8f) return
         val names = shown[Layer.NAMES.ordinal]
         for (i in bodyNames.indices) if (bodyAlpha[i] > 0) {
             val isChosen = chosen is Target.Body && chosen.index == i
@@ -642,10 +801,12 @@ class SkyPainter(
             if (right < 0 || left > view.width || view.y < -half || view.y > view.height + half) continue
             val inside = edge(left, right, view)
             val kept = if ((selected as? Target.Figure)?.index == i) 1f else shown[Layer.NAMES.ordinal]
-            val wanted = kept * max(rankStrength(rank), glow[i]) * ghost * mesh.clearance(m, x, y, z, up).coerceAtLeast(.4f) * inside
+            // Le nom s'allume une fois la figure tracée.
+            val lit = glow[i] * ((traced[i] - traceSeconds(assets.tracings[i])) / .35f + .3f).coerceIn(0f, 1f)
+            val wanted = kept * max(rankStrength(rank), lit) * ghost * mesh.clearance(m, x, y, z, up).coerceAtLeast(.4f) * inside
             val alpha = labels.place(catalog.size + bodyNames.size + i, left, view.y - half, right, view.y + half, wanted)
             if (alpha < .01f) continue
-            constellationText.ink(if (red) 0xC00000 else if (ghost < .6f || mesh.open) 0xFFFFFF else 0xAFC0FA, alpha * if (mesh.open) .8f + .2f * glow[i] else .62f + .38f * glow[i])
+            constellationText.ink(if (red) 0xC00000 else if (ghost < .6f || mesh.open) 0xFFFFFF else 0xAFC0FA, alpha * if (mesh.open) .8f + .2f * lit else .55f + .45f * lit)
             canvas.drawText(assets.constellationNames[i], left, view.y + .35f * constellationText.textSize, constellationText)
         }
     }
@@ -671,6 +832,16 @@ class SkyPainter(
 /** Une couleur 0xRRGGBB et son opacité. */
 internal fun shade(rgb: Int, alpha: Float) = (alpha.coerceIn(0f, 1f) * 255).toInt() shl 24 or rgb
 
+/** Durée du tracé d'une constellation : les plus grandes prennent leur temps. */
+private fun traceSeconds(tracing: Tracing) = .8f + 1.1f * tracing.longest.coerceAtMost(1f)
+
+/** Angle entre deux étoiles, en radians. */
+internal fun Catalog.separation(a: Int, b: Int): Float {
+    var along = 0f
+    for (k in 0 until 3) along += directions[3 * a + k] * directions[3 * b + k]
+    return acos(along.coerceIn(-1f, 1f))
+}
+
 private const val SPRITE = 128
 
 /** Place prise par le repère de l'astre choisi autour de son disque, en dp. */
@@ -679,8 +850,7 @@ private const val MARK = 24
 /** Rayon laissé à une étoile par son repère, en dp. */
 private fun markBody(magnitude: Float) = 3 + (3 - magnitude).coerceAtLeast(0f)
 
-/** Pinceau des [Halos] : un cœur net dans une lueur qui s'éteint au bord. */
-internal fun haloPaint(): Paint {
+private val HaloShader by lazy {
     val pixels = IntArray(SPRITE * SPRITE) { i ->
         val x = (i % SPRITE + .5f) / SPRITE * 2 - 1
         val y = (i / SPRITE + .5f) / SPRITE * 2 - 1
@@ -689,13 +859,16 @@ internal fun haloPaint(): Paint {
         val light = 1.25f * exp(-(r / .19f) * (r / .19f)) + .30f * exp(-r / .22f) * fade
         (light.coerceAtMost(1f) * 255).toInt() shl 24 or 0xFFFFFF
     }
-    return Paint().apply {
-        blendMode = BlendMode.PLUS
-        shader = BitmapShader(Bitmap.createBitmap(pixels, SPRITE, SPRITE, Bitmap.Config.ARGB_8888), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
-            filterMode = BitmapShader.FILTER_MODE_LINEAR
-            setLocalMatrix(Matrix().apply { setScale(1f / SPRITE, 1f / SPRITE) })
-        }
+    BitmapShader(Bitmap.createBitmap(pixels, SPRITE, SPRITE, Bitmap.Config.ARGB_8888), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+        filterMode = BitmapShader.FILTER_MODE_LINEAR
+        setLocalMatrix(Matrix().apply { setScale(1f / SPRITE, 1f / SPRITE) })
     }
+}
+
+/** Pinceau des [Halos] : un cœur net dans une lueur qui s'éteint au bord. */
+internal fun haloPaint() = Paint().apply {
+    blendMode = BlendMode.PLUS
+    shader = HaloShader
 }
 
 /** Pinceau de texte pour les dessins refaits à chaque image. */

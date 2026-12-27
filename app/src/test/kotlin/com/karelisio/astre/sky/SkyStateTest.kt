@@ -42,11 +42,11 @@ class SkyStateTest : CaptureTest() {
         assertEquals(5 * HOUR, state.shift)
         for (distance in listOf(HOUR, 30 * 24 * HOUR, 70 * 365 * 24 * HOUR)) {
             state.travelTo(now + distance)
-            run(1.6f)
+            run(3.5f)
             assertEquals(distance, state.shift)
             state.returnToNow()
             var last = state.shift
-            run(1.6f) {
+            run(3.5f) {
                 assertTrue(state.shift in 0..last)
                 last = state.shift
             }
@@ -70,7 +70,7 @@ class SkyStateTest : CaptureTest() {
         while (state.ephemeris === first) delay(1)
         val arcs = mutableSetOf(state.arc)
         state.travelTo(now + 200 * 24 * HOUR)
-        repeat(200) {
+        repeat(450) {
             run(.008f)
             arcs += state.arc
             delay(1)
@@ -85,7 +85,7 @@ class SkyStateTest : CaptureTest() {
     fun `a moins d'une seconde du present, c'est le present`() {
         run(.1f)
         state.travelTo(now + 700)
-        run(1.6f)
+        run(3.5f)
         assertEquals(0L, state.shift)
         assertFalse(state.shifted)
     }
@@ -98,7 +98,7 @@ class SkyStateTest : CaptureTest() {
         assertEquals(2.0 * HOUR, state.shift.toDouble(), .02 * HOUR)
         state.returnToNow()
         assertEquals(1, state.speed)
-        run(1.6f)
+        run(3.5f)
         assertEquals(0L, state.shift)
     }
 
@@ -135,7 +135,7 @@ class SkyStateTest : CaptureTest() {
         mover.cancel()
         // Une fois le temps arrêté, le dernier état arrive aussi.
         state.travelTo(now + 200 * 24 * HOUR)
-        run(1.6f)
+        run(3.5f)
         androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
         withTimeout(20_000) { while (abs(state.arc.fraction(state.epochMillis) - .5f) > .49f || !state.arc.holds(state.epochMillis, Grenoble)) delay(1) }
         refresh.cancel()
@@ -145,12 +145,12 @@ class SkyStateTest : CaptureTest() {
     fun `un passage de l'ISS imminent se regarde en direct`() {
         for ((minutes, live) in listOf(-8 to false, -6 to true, 10 to true, 29 to true, 31 to false)) {
             state.visit(Target.Iss, now + minutes * 60_000L)
-            run(3f)
+            run(3.5f)
             assertEquals("$minutes min", if (live) 0L else minutes * 60_000L, state.shift)
         }
         // Un autre astre, lui, se montre à son heure.
         state.visit(Target.Body(SolarBody.JUPITER), now + 10 * 60_000L)
-        run(3f)
+        run(3.5f)
         assertEquals(10 * 60_000L, state.shift)
     }
 }

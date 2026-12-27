@@ -1,11 +1,14 @@
 package com.karelisio.astre.ui
 
 import android.view.HapticFeedbackConstants
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -40,6 +43,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,6 +58,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -85,6 +91,8 @@ internal fun WelcomeScreen(settings: Settings, save: Save, animate: Boolean, onD
         if (it == Access.NOTIFICATIONS) save { setAlerts(true) }
         if (it == Access.PLACE) locator.search()
     }
+    // Déjà vu, l'accueil rouvert depuis les réglages se referme sur le ciel, pas sur l'écran du téléphone.
+    BackHandler(settings.welcomed) { onDone() }
     WelcomePages(
         rememberPagerState { WELCOME_PAGES }, accesses, settings.spot?.name, locator.state, animate,
         // Autorisée mais introuvable la première fois : on recherche.
@@ -134,7 +142,11 @@ internal fun WelcomePages(
     OverSkyTheme {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth > maxHeight
-            NightDrift({ pager.currentPage + pager.currentPageOffsetFraction }, { rise.value })
+            // Une étoile sur une lettre passe pour un accent : aucune à partir du haut des textes.
+            val tops = remember { mutableStateMapOf<Int, Float>() }
+            val top by animateFloatAsState((tops[pager.currentPage] ?: (constraints.maxHeight * .5f)) / constraints.maxHeight, snap<Float>().takeUnless { animate } ?: MaterialTheme.motionScheme.defaultEffectsSpec())
+            fun Modifier.reported(page: Int) = onGloballyPositioned { if (it.isAttached) tops[page] = it.positionInRoot().y }
+            NightDrift({ pager.currentPage + pager.currentPageOffsetFraction }, { rise.value }, { top })
             Column(Modifier.fillMaxSize().safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
                 DipperProgress(pager, Modifier.padding(top = 12.dp).size(108.dp, 56.dp))
                 HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1) { page ->
@@ -162,7 +174,7 @@ internal fun WelcomePages(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp), Arrangement.Center, Alignment.CenterHorizontally,
                     ) {
                         art(Modifier.padding(vertical = 20.dp).size(minOf(this@BoxWithConstraints.maxWidth * .74f, this@BoxWithConstraints.maxHeight * .36f, (this@BoxWithConstraints.maxHeight - 430.dp * LocalDensity.current.fontScale).coerceAtLeast(130.dp))))
-                        Words(access, accesses, spot, locating, TextAlign.Center, Modifier.drift(-.12f))
+                        Words(access, accesses, spot, locating, TextAlign.Center, Modifier.reported(page).drift(-.12f))
                     }
                 }
                 Actions(pager.targetPage, accesses, spot, locating, wide, onAsk, onPlace, ::next, onDone)
@@ -210,7 +222,7 @@ private fun Actions(page: Int, accesses: Accesses, spot: String?, locating: Loca
     AnimatedContent(Triple(access, settled, access in accesses.blocked), Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp), { fadeIn() togetherWith fadeOut() }, Alignment.BottomCenter) { (access, settled, blocked) ->
         val main: @Composable (Modifier) -> Unit = {
             Button(
-                { if (settled) onNext() else if (locating != Locating.SEARCHING) onAsk(access!!) }, ButtonDefaults.shapes(), it.heightIn(min = 56.dp),
+                { if (settled) onNext() else if (access != Access.PLACE || locating != Locating.SEARCHING) onAsk(access!!) }, ButtonDefaults.shapes(), it.heightIn(min = 56.dp),
             ) {
                 Text(
                     stringResource(
@@ -247,8 +259,11 @@ private fun Actions(page: Int, accesses: Accesses, spot: String?, locating: Loca
     }
 }
 
-/** La Grande Ourse : de la queue au chaudron, en part de la largeur. */
-private val Dipper = listOf(0f to .54f, .14f to .30f, .32f to .25f, .56f to .20f, .69f to .35f, 1f to .23f, .99f to 0f).map { (x, y) -> Offset(x, y) }
+/**
+ * La Grande Ourse, de la queue au chaudron (Alkaid, Mizar, Alioth, Megrez, Phecda, Merak, Dubhe), puis la Polaire : leur vraie place dans
+ * le ciel, en projection stéréographique, tournée pour tenir dans un carré de côté 1. Un test la compare au catalogue.
+ */
+internal val Dipper = listOf(0f to .750f, .200f to .721f, .314f to .786f, .461f to .854f, .492f to .986f, .730f to .993f, .766f to .835f, 1f to 0f).map { (x, y) -> Offset(x, y) }
 
 /** Sept pages, sept étoiles : la Grande Ourse s'allume en avançant. */
 @Composable
@@ -258,8 +273,8 @@ private fun DipperProgress(pager: PagerState, modifier: Modifier) {
     val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = .38f)
     Canvas(modifier.semantics { contentDescription = words }) {
         val at = pager.currentPage + pager.currentPageOffsetFraction
-        val wide = size.width - 28.dp.toPx()
-        val stars = Dipper.map { Offset(14.dp.toPx() + it.x * wide, 9.dp.toPx() + it.y * wide * .82f) }
+        val scale = (size.width - 24.dp.toPx()) / Dipper[6].x
+        val stars = Dipper.take(7).map { Offset(12.dp.toPx() + it.x * scale, size.height / 2 + (it.y - .857f) * scale) }
         // Le chaudron se referme avec la dernière étoile.
         drawLine(dim, stars[6], stars[3], 1.dp.toPx())
         if (at > 5) drawLine(lit, stars[6], stars[6] + (stars[3] - stars[6]) * (at - 5), 1.8.dp.toPx(), StrokeCap.Round)
@@ -279,7 +294,7 @@ private fun DipperProgress(pager: PagerState, modifier: Modifier) {
 
 /** Le ciel derrière les pages : trois profondeurs d'étoiles, qui glissent d'autant moins qu'elles sont loin. */
 @Composable
-private fun NightDrift(position: () -> Float, risen: () -> Float) {
+private fun NightDrift(position: () -> Float, risen: () -> Float, words: () -> Float) {
     val red = LocalRedNight.current
     val stars = remember { Random(11).run { List(190) { floatArrayOf(nextFloat(), nextFloat(), nextFloat(), nextFloat()) } } }
     Canvas(Modifier.fillMaxSize()) {
@@ -292,8 +307,7 @@ private fun NightDrift(position: () -> Float, risen: () -> Float) {
         for ((x, y, late, bright) in stars) {
             val depth = .25f + .75f * bright
             val at = (x - position() * .16f * depth).mod(1f)
-            // Une étoile sur une lettre passe pour un accent : presque rien derrière les textes.
-            val calm = 1 - .88f * ((if (wide) minOf((at - .2f) / .1f, (y - .18f) / .1f) else (y - .46f) / .1f)).coerceIn(0f, 1f)
+            val calm = 1 - (if (wide) minOf((at - .2f) / .1f, (y - .18f) / .1f) else (y - words() + .06f) / .05f).coerceIn(0f, 1f)
             twinkle(red, Offset(at * size.width, y * size.height), (.5f + 1.3f * bright * bright).dp.toPx(), appearing(shown, late) * (.25f + .6f * bright) * calm)
         }
     }
@@ -314,10 +328,11 @@ private fun FillingSky(risen: () -> Float, modifier: Modifier) {
     Canvas(modifier) {
         val s = size.width
         val shown = risen()
-        for ((x, y, late, bright) in stars) twinkle(red, Offset((-.2f + 1.4f * x) * s, (-.1f + 1.15f * y) * s), (.5f + 1.5f * bright * bright).dp.toPx(), appearing(shown, late))
+        for ((x, y, late, bright) in stars) twinkle(red, Offset((-.2f + 1.4f * x) * s, (-.1f + 1.1f * y) * s), (.5f + 1.5f * bright * bright).dp.toPx(), appearing(shown, late))
         val line = if (red) Color(0xFFB00000) else Color(0xFFA9BCF5)
-        val pole = Offset(.60f * s, .10f * s)
-        val dipper = Dipper.map { Offset((.02f + .92f * it.x) * s, (.50f + .80f * it.y) * s) }
+        val sky = Dipper.map { Offset((.03f + .92f * it.x) * s, (.06f + .92f * it.y) * s) }
+        val pole = sky[7]
+        val dipper = sky.take(7)
         val order = listOf(0, 1, 2, 3, 4, 5, 6, 3)
         val drawn = (shown * 1.9f - .55f).coerceIn(0f, 1f) * (order.size - 1)
         for (i in 1 until order.size) {
@@ -330,10 +345,12 @@ private fun FillingSky(risen: () -> Float, modifier: Modifier) {
             halo(if (red) Color.Red else Color(0xFFDDE4FF), star, 15.dp.toPx(), .45f * on)
             twinkle(red, star, (if (i == 3) 2.6f else 3.8f).dp.toPx() * on, on)
         }
-        // Du bord du chaudron, cinq fois plus loin : la Polaire.
+        // Du bord du chaudron, tout droit, cinq fois plus loin : la Polaire. Le trait part de Merak et passe par Dubhe.
         val toPole = (shown * 2.6f - 1.6f).coerceIn(0f, 1f)
         val from = dipper[6]
-        for (i in 0 until (22 * toPole).toInt()) drawLine(gold.copy(alpha = .75f), from + (pole - from) * ((i + .25f) / 22), from + (pole - from) * ((i + .7f) / 22), 1.4.dp.toPx(), StrokeCap.Round)
+        for (i in 0 until (25 * toPole).toInt()) drawLine(gold.copy(alpha = .75f), from + (pole - from) * ((i + .25f) / 25), from + (pole - from) * ((i + .7f) / 25), 1.4.dp.toPx(), StrokeCap.Round)
+        // Un repère à chaque longueur : on les compte jusqu'à cinq.
+        for (i in 1..4) if (toPole > i / 5f) drawCircle(gold, 2.6.dp.toPx(), from + (pole - from) * (i / 5f))
         val glow = ((toPole - .7f) / .3f).coerceIn(0f, 1f)
         halo(gold, pole, .24f * s * glow.coerceAtLeast(.01f), .55f * glow)
         drawPath(sparkle(pole, .105f * s * glow), if (red) Color.Red else Color(0xFFFFF0C2))

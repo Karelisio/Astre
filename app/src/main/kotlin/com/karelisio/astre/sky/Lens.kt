@@ -51,6 +51,9 @@ class Immersion(private val view: Viewpoint) {
     /** De 0, le ciel dessiné, à 1, l'image. */
     var amount by mutableFloatStateOf(0f)
         private set
+
+    /** Avancement du geste retour, de 0 à 1 : le ciel dessiné revient déjà un peu sous le doigt. */
+    var retreat = 0f
     var zoom by mutableFloatStateOf(1f)
         private set
     private var last: Lens? = null
@@ -77,7 +80,7 @@ class Immersion(private val view: Viewpoint) {
         if (lens != null) last = lens
         val step = if (animate) seconds / .7f else 1f
         progress = (if (lens == null) progress - step else progress + step).coerceIn(0f, 1f)
-        amount = progress * progress * (3 - 2 * progress)
+        amount = progress * progress * (3 - 2 * progress) * (1 - .4f * retreat)
         view.bend = 1 - amount
         view.field = ownField.pow(1 - amount) * last!!.field(view.width, view.height, zoom).pow(amount)
     }

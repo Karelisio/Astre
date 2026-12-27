@@ -10,7 +10,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -33,7 +34,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -59,10 +59,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -85,6 +87,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.karelisio.astre.R
 import com.karelisio.astre.astro.IssPass
 import com.karelisio.astre.astro.Orbit
@@ -115,7 +118,7 @@ import kotlinx.coroutines.withContext
 internal typealias Save = (suspend SettingsStore.() -> Unit) -> Unit
 
 /** La mise à jour, vue des réglages. `progress` : part reçue d'un téléchargement en cours. */
-internal class UpdateChoice(val version: String, val found: String? = null, val checking: Boolean = false, val answer: Answer? = null, val progress: Float? = null, val onCheck: () -> Unit = {}, val onOpen: () -> Unit = {})
+internal class UpdateChoice(val version: String, val found: String? = null, val checking: Boolean = false, val answer: Answer? = null, val progress: Int? = null, val onCheck: () -> Unit = {}, val onOpen: () -> Unit = {})
 
 /** Où mènent les réglages. */
 internal class SettingsDoors(val onPlace: () -> Unit = {}, val onAccesses: () -> Unit = {}, val onWelcome: () -> Unit = {}, val onAbout: () -> Unit = {})
@@ -138,7 +141,10 @@ internal fun SettingsScreen(
     Column(modifier.background(colors.surface).verticalScroll(scroll)) {
         OverSkyTheme {
             Box(Modifier.fillMaxWidth().height(316.dp).clipToBounds()) {
-                SkySample(assets, settings.hidden, animate, inView && !covered, Modifier.fillMaxSize())
+                val density = LocalDensity.current
+                // Le titre et la flèche sont posés sur ce ciel : aucun nom dessous.
+                val top = WindowInsets.statusBars.getTop(density) + with(density) { 48.dp.toPx() + 60.sp.toPx() }
+                SkySample(assets, settings.hidden, animate, inView && !covered, Modifier.fillMaxSize(), top)
                 val shade = if (LocalRedNight.current) Color.Black else Color(0xFF050918)
                 Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(0f to shade.copy(alpha = .85f), .7f to shade.copy(alpha = .7f), 1f to shade.copy(alpha = 0f))))
                 Column(Modifier.statusBarsPadding()) {
@@ -195,7 +201,7 @@ internal fun SettingsScreen(
 private fun Door(@DrawableRes icon: Int, title: String, detail: String?, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 24.dp, vertical = 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+        Modifier.fillMaxWidth().tappable(RectangleShape, onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 24.dp, vertical = 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
     ) {
         Icon(painterResource(icon), null, Modifier.size(24.dp), tint = colors.tertiary)
         Column(Modifier.weight(1f)) {
@@ -212,7 +218,7 @@ private fun UpdateRow(update: UpdateChoice) {
     val colors = MaterialTheme.colorScheme
     val view = LocalView.current
     val words = when {
-        update.progress != null -> stringResource(R.string.update_state_downloading, (100 * update.progress).toInt())
+        update.progress != null -> stringResource(R.string.update_state_downloading, update.progress)
         update.answer == Answer.OFFLINE -> stringResource(R.string.update_state_offline)
         update.answer == Answer.ERROR -> stringResource(R.string.update_state_error)
         update.answer == Answer.TOO_SOON -> stringResource(R.string.update_state_soon)
@@ -251,13 +257,17 @@ private val DemoTime = Instant.parse("2027-08-04T21:01:20Z").toEpochMilli()
 /** Une orbite inventée, qui fait passer l'ISS dans l'aperçu à cet instant. */
 private val DemoOrbit = Orbit(Instant.parse("2027-07-31T22:06:00Z"), 15.50957674, .0003580, 51.6393, 160.4574, 140.6673, 205.7250, .27310e-3)
 
-/** Un vrai ciel d'été, qui change quand on coche une couche. */
+/** Un vrai ciel d'été, qui change quand on coche une couche. `top` : hauteur prise par le titre, en pixels. */
 @Composable
-internal fun SkySample(assets: SkyAssets, hidden: Set<Layer>, animate: Boolean, moving: Boolean, modifier: Modifier) {
+internal fun SkySample(assets: SkyAssets, hidden: Set<Layer>, animate: Boolean, moving: Boolean, modifier: Modifier, top: Float = 0f) {
     val density = LocalDensity.current
     val red = LocalRedNight.current
     val sample by produceState(ready) { if (value == null) value = withContext(Dispatchers.Default) { sample(assets) } }
-    val painter = remember(assets, density, red, animate) { SkyPainter(assets, density, red, animate, arrayOf()) }
+    // Préparé hors du fil principal, pour ne pas accrocher l'arrivée de l'écran ; sans animation, rien n'accroche.
+    val brush by produceState(brush?.takeIf { it.fits(density, red, animate) } ?: if (animate) null else SkyPainter(assets, density, red, false), density, red) {
+        if (value?.fits(density, red, animate) != true) value = withContext(Dispatchers.Default) { SkyPainter(assets, density, red, animate) }
+        com.karelisio.astre.ui.brush = value
+    }
     val view = remember { Viewpoint().also { Pilot(it).look(150f, 26f) }.apply { field = 92f } }
     var nanos by remember { mutableLongStateOf(0L) }
     val start = remember { LongArray(1) }
@@ -269,15 +279,19 @@ internal fun SkySample(assets: SkyAssets, hidden: Set<Layer>, animate: Boolean, 
         while (true) withFrameNanos(onFrame)
     }
     Canvas(modifier) {
-        val (ephemeris, pass) = sample ?: return@Canvas drawRect(if (red) Color.Black else Color(0xFF0B1230))
+        val painter = brush
+        val (ephemeris, pass) = sample.takeIf { painter != null } ?: return@Canvas drawRect(if (red) Color.Black else Color(0xFF0B1230))
+        if (painter == null) return@Canvas
         view.resize(size.width, size.height)
         painter.hidden = hidden
         painter.pass = pass
+        if (painter.covered[0]?.bottom != top) painter.covered[0] = Rect(0f, 0f, size.width, top)
         drawIntoCanvas { painter.draw(it.nativeCanvas, view, ephemeris, Demo, DemoTime + (nanos - start[0]) / 1_000_000 % 60_000, nanos) }
     }
 }
 
 private var ready: Pair<Ephemeris, IssPass?>? = null
+private var brush: SkyPainter? = null
 
 /** Le ciel de l'aperçu et le passage qui le traverse, calculés une fois. */
 internal fun sample(assets: SkyAssets) = ready ?: Pair(

@@ -12,12 +12,12 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.withClip
 import androidx.graphics.shapes.CornerRounding
 import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
 import androidx.graphics.shapes.star
 import androidx.graphics.shapes.toPath
-import androidx.core.graphics.withClip
 import com.karelisio.astre.astro.TimeArc
 import com.karelisio.astre.sky.SkyState
 import com.karelisio.astre.sky.textPaint
@@ -50,13 +50,13 @@ internal class ArcCursor(density: Density, private val ink: Color, private val g
     fun DrawScope.draw(state: SkyState, curve: ArcShape, held: Float) {
         val seconds = ((state.frameNanos - lastNanos) / 1e9f).coerceIn(0f, .1f)
         lastNanos = state.frameNanos
-        val now = state.arc.fraction(state.epochMillis)
+        val now = state.arc.fraction(state.clockMillis)
         if (arc != null && arc !== state.arc && state.animate) slip = fraction - now
         arc = state.arc
         slip = if (abs(slip) < .001f) 0f else slip * exp(-seconds / .13f)
         fraction = now + slip
 
-        val altitude = state.arc.sunAltitude(state.epochMillis)
+        val altitude = state.arc.sunAltitude(state.clockMillis)
         val day = ((altitude + 4) / 5).coerceIn(0f, 1f)
         if (day != sunny) {
             sunny = day
@@ -111,7 +111,7 @@ internal class ClockFace(density: Density, state: SkyState) {
             offsetMinute = state.minute
             offset = zone.getOffset(java.time.Instant.ofEpochMilli(state.minute * 60_000)).totalSeconds / 60
         }
-        val minutes = (state.minute + offset).mod(1440)
+        val minutes = (state.clockMillis.floorDiv(60_000L) + offset).mod(1440)
         canvas.withClip(0f, 0f, width, height) {
             for (i in 0 until 4) {
                 val digit = when (i) {

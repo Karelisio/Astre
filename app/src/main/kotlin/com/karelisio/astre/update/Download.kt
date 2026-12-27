@@ -26,6 +26,9 @@ internal var connect: (URL) -> HttpURLConnection = { it.openConnection() as Http
 
 private const val TRIES = 3
 
+/** Attente avant un nouvel essai, en millisecondes, de plus en plus longue ; raccourcie dans les tests. */
+internal var patience = 700L
+
 /**
  * Télécharge `apk` dans `file`, en reprenant ce qui y est déjà. Une coupure est retentée trois fois, puis lève une exception en gardant
  * le début ; un fichier qui ne correspond pas à ce qu'annonce GitHub est effacé. `onBytes` : octets reçus en tout.
@@ -45,7 +48,7 @@ internal suspend fun receive(apk: Apk, file: File, onBytes: (Long) -> Unit) = wi
             if (e is Damaged || e is Refused && e.status != 416) throw e
             tries = if (file.length() > before) 1 else tries + 1
             if (tries > TRIES) throw e
-            delay(700L * tries)
+            delay(patience * tries)
         }
     }
     if (apk.sha256 != null && file.sha256() != apk.sha256) {

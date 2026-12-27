@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.IntentCompat
 import com.karelisio.astre.data.Refused
 import com.karelisio.astre.data.SettingsStore
 import java.io.File
@@ -93,7 +94,7 @@ class Updater internal constructor(private val context: Context) {
         if (checking) return
         checking = true
         try {
-            if (urgent) answer = null
+            answer = null
             val (answer, found) = releases.check(System.currentTimeMillis(), urgent)
             // Une version déjà en route n'est pas remplacée sous les pieds.
             if (stage is Stage.Offered || stage is Stage.Failed) {
@@ -169,7 +170,8 @@ class Updater internal constructor(private val context: Context) {
         // Abandonner une vieille session la fait répondre aussi.
         if (intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) != session || status == PackageInstaller.STATUS_SUCCESS) return
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-            val confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+            // Sur Android 13, la version typée du système lève parfois une exception.
+            val confirm = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
             stage = if (confirm == null) Stage.Failed(Trouble.UNKNOWN) else Stage.Confirming(confirm)
             return
         }

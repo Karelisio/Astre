@@ -74,10 +74,11 @@ Pour publier, change `VERSION` et ajoute la section correspondante dans `CHANGEL
 - **Les villes sont suivies de leur région** en France, de leur pays ailleurs, et non du département.
 - **Les heures sont celles du téléphone**, même pour un lieu lointain : l'arc de Tokyo vu de France se lit à l'heure française.
 - **L'arc montre une nuit à la fois**, du coucher au lever du Soleil ; le jour est serré aux deux bouts. Dès le lever, il passe à la nuit suivante. Sans coucher ni lever, près des pôles, il va de midi à midi.
-- **Un voyage de plus de deux jours garde la lumière du départ** jusqu'à l'arrivée : jours et nuits clignoteraient.
+- **Un voyage dans le temps ne montre jamais plus d'un tour et quart de ciel**, en trois secondes environ : des mois en feraient des dizaines, un stroboscope. L'heure et la date d'arrivée sont exactes. Au-delà de vingt jours, la Lune et les planètes s'effacent en route.
+- **Le filé d'étoiles a la longueur d'une pose d'un dixième de seconde** : il suit la vraie vitesse du ciel, et disparaît avec elle.
 - **En nuit rouge, les barres système sont cachées**, car Android ne permet pas de les teinter ; un glissement depuis le bord les rappelle. Le clavier garde ses couleurs.
 - **L'invitation à étalonner la boussole s'efface au bout de 20 secondes**, car certaines boussoles restent imprécises.
-- **Écran de démarrage du système**, sans la bibliothèque core-splashscreen, inutile à partir d'Android 13.
+- **Écran de démarrage du système**, sans la bibliothèque core-splashscreen, inutile à partir d'Android 13. Android le montre avant que l'appli puisse lire ses réglages : elle lui confie d'avance le thème du prochain lancement, noir et rouge en nuit rouge. Au pire, juste après une installation, il est bleu nuit, jamais clair.
 - **Captures sur Android 15 simulé** (SDK 35) : les SDK suivants demandent le JDK 21, et la CI utilise le 17.
 - **L'altitude du lieu est ignorée.** Les levers et couchers sont ceux d'un horizon de mer ; une montagne les décale de plusieurs minutes de toute façon.
 - **Les hauteurs ne comptent pas la réfraction**, sauf pour les levers et couchers. Au ras de l'horizon, un astre paraît un demi-degré plus haut que calculé.

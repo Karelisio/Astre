@@ -8,9 +8,10 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.unit.Density
 import com.karelisio.astre.astro.Catalog
-import com.karelisio.astre.astro.Course
 import com.karelisio.astre.astro.Clouds
+import com.karelisio.astre.astro.Course
 import com.karelisio.astre.astro.IssPass
 import com.karelisio.astre.astro.Orbit
 import com.karelisio.astre.astro.Place
@@ -23,18 +24,19 @@ import com.karelisio.astre.astro.describeDirection
 import com.karelisio.astre.astro.issCourse
 import com.karelisio.astre.astro.passes
 import com.karelisio.astre.astro.timeArc
-import com.karelisio.astre.data.Received
 import com.karelisio.astre.astro.vectors
+import com.karelisio.astre.data.Received
 import java.time.Instant
 import java.util.function.LongSupplier
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
-import kotlin.math.ln
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
@@ -85,19 +87,30 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
     var speed by mutableIntStateOf(1)
         private set
 
-    // Ressort à amortissement critique vers `goal`, en millisecondes de décalage.
     private var goal = 0L
-    private var gap = 0.0
-    private var gapSpeed = 0.0
-    private var pull = 0.0
+    private val time = Glide()
 
-    /** Pendant un voyage de plusieurs jours, la lumière reste celle du départ : jours et nuits clignoteraient. */
-    private var steadyLight: Float? = null
+    // Ce qui tourne pendant un voyage, chacun à sa période.
+    private val vault = Cycle(Cycle.SIDEREAL_DAY)
+    private val clockHand = Cycle(Cycle.DAY)
+    private val season = Cycle(Cycle.YEAR)
+    private var trip = 0L // longueur du voyage
+
+    /** Vitesse de la voûte, en radians par seconde : elle file d'autant. */
+    val spin get() = ((time.speed + vault.speed + (speed - 1) * 1000) / Cycle.SIDEREAL_DAY * 2 * PI).toFloat()
+
+    /** Poids de la Lune et des planètes, et de l'ISS : pendant un voyage où ils feraient trop de tours, ils s'effacent. */
+    val wander get() = if (abs(trip) > 20 * DAY) wandering(time.progress) else 1f
+    val orbiting get() = if (abs(trip) > 3 * 60 * MINUTE) wandering(time.progress) else 1f
 
     val now get() = clock.asLong
 
     /** Instant affiché. */
     val epochMillis get() = now + shift
+
+    /** Instant dont le ciel a l'orientation, et heure à lire sur l'horloge : ceux de [epochMillis], sauf au milieu d'un long voyage. */
+    val skyMillis get() = epochMillis + vault.lag.toLong()
+    val clockMillis get() = epochMillis + clockHand.lag.toLong()
 
     /** Minute affichée, depuis 1970 : pour les textes, qui n'ont pas à suivre chaque image. */
     var minute by mutableLongStateOf(epochMillis.floorDiv(60_000L))
@@ -131,6 +144,24 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
     /** Le passage à tracer dans le ciel : en cours, visible d'ici une demi-heure, ou choisi. À lire dans la phase de dessin. */
     var pass: IssPass? = null
         private set
+
+    /** Part des étoiles allumées, de 0 à 1 : voir [SkyMesh.peopled]. */
+    var peopled = 1f
+        private set
+
+    /** Au lancement, le ciel se peuple à partir de la première image. */
+    fun rise() {
+        if (animate) peopled = 0f
+    }
+
+    /** Peintre de l'écran, préparé avec le reste, hors du fil principal : sa création coûterait plusieurs images. */
+    private var prepared: SkyPainter? = null
+
+    fun prepare(density: Density, red: Boolean) {
+        prepared = SkyPainter(assets, density, red, animate)
+    }
+
+    internal fun painter(density: Density, red: Boolean) = prepared?.takeIf { it.fits(density, red, animate) } ?: SkyPainter(assets, density, red, animate).also { prepared = it }
 
     /** Horloge des images : la lire dans la phase de dessin suffit à redessiner. */
     var frameNanos by mutableLongStateOf(0L)
@@ -166,7 +197,9 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
 
     /** Champ à retrouver avant un long vol : trop zoomé, le ciel défilerait sans rien montrer. */
     private var wantedField = Float.NaN
-    private val direction = FloatArray(3)
+
+    /** Direction de l'astre choisi, dans le repère de l'observateur ; à jour à chaque image. */
+    internal val direction = FloatArray(3)
 
     fun select(target: Target?) {
         selection = target
@@ -206,7 +239,7 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
     private fun point() {
         val target = selection ?: return
         val sky = ephemeris.sky
-        sky.orient(epochMillis, shownPlace)
+        sky.orient(skyMillis, shownPlace)
         val m = sky.matrix
         val v = target.vectors(assets.catalog, sky)
         val i = 3 * target.index
@@ -239,9 +272,9 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
     }
 
     /** Amène le temps affiché sur un instant, au rythme du doigt. */
-    fun seek(epochMillis: Long) = pullTo(epochMillis - now, 26.0)
+    fun seek(epochMillis: Long) = travel(epochMillis - now, FINGER)
 
-    /** Voyage continu jusqu'à un instant, en une seconde et demie au plus, même à des années de là. */
+    /** Voyage continu jusqu'à un instant : le ciel tourne d'un tour et quart au plus, même à des années de là. */
     fun travelTo(epochMillis: Long) = travel(epochMillis - now)
 
     /** Ouvre la fiche d'un astre et emmène le ciel à cette heure-là. */
@@ -261,34 +294,39 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
 
     fun returnToNow() = travel(0)
 
-    private fun travel(goal: Long) {
-        // Plus c'est loin, plus le ressort est raide : il reste moins d'une seconde d'écart à l'arrivée.
-        pullTo(goal, ln(abs(shift - goal) / 1000.0 + 20) + 4)
-        if (abs(gap) > 2 * DAY) steadyLight = ephemeris.sunAltitude
-    }
-
-    private fun pullTo(goal: Long, pull: Double) {
+    /** `seconds` : durée ; NaN pour la mesurer au chemin que l'on verra. */
+    private fun travel(goal: Long, seconds: Float = Float.NaN) {
         speed = 1
-        steadyLight = null
         this.goal = goal
-        this.pull = pull
-        gap = (shift - goal).toDouble()
+        val far = (goal - shift).toDouble()
+        trip = goal - shift
+        val turns = abs(shortened(far - vault.lag, Cycle.SIDEREAL_DAY)) / Cycle.SIDEREAL_DAY
+        val length = if (seconds.isNaN()) 1.2f + 2 * (turns / 1.25).pow(.6).toFloat() else seconds
+        time.stop(shift.toDouble(), keep = true)
+        time.aim(goal.toDouble(), length)
+        vault.aim(far, length)
+        clockHand.aim(far, length)
+        season.aim(far, length)
         if (!animate) arrive()
         minute = epochMillis.floorDiv(60_000L)
     }
 
     private fun arrive() {
-        gap = 0.0
-        gapSpeed = 0.0
+        time.stop(goal.toDouble())
+        vault.stop()
+        clockHand.stop()
+        season.stop()
+        trip = 0
         // À moins d'une seconde du présent, c'est le présent.
         shift = if (abs(goal) < 1000) 0 else goal
     }
 
     /** Lecture accélérée : `speed` secondes de ciel par seconde ; 1 rend la main au temps réel, là où on est. */
     fun play(speed: Int) {
-        gap = 0.0
-        gapSpeed = 0.0
-        steadyLight = null
+        if (time.moving) {
+            goal = shift
+            arrive()
+        }
         this.speed = speed
     }
 
@@ -308,13 +346,15 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
             val place = place
             val holding = holding
             val instant = epochMillis
-            val light = steadyLight
+            val light = instant + season.lag.toLong()
+            val turned = instant + vault.lag.toLong()
+            val wander = wander
             val previous = arc
             // En voyage, l'arc est tout de suite celui de l'arrivée : un seul fondu, même à travers des mois.
-            val shown = if (gap != 0.0) now + goal else instant
+            val shown = if (time.moving) now + goal else instant
             val orbit = orbit
             withContext(Dispatchers.Default) {
-                val sky = Ephemeris(Instant.ofEpochMilli(instant), seen, assets.atmosphere, light, orbit)
+                val sky = Ephemeris(Instant.ofEpochMilli(light), seen, assets.atmosphere, orbit, turned, wander)
                 sky to if (holding || previous.holds(shown, place)) previous else timeArc(shown, place)
             }.let { (sky, night) ->
                 ephemeris = sky
@@ -359,17 +399,16 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
     fun advance(nanos: Long, phone: FloatArray?) {
         val seconds = elapsed(nanos)
         immersion.advance(seconds, animate)
+        peopled = (peopled + seconds / RISING).coerceAtMost(1f)
         pilot.advance(seconds, phone)
         if (speed > 1) {
             shift += ((speed - 1) * 1000.0 * seconds).toLong()
-        } else if (gap != 0.0) {
-            // Intégré exactement, comme le retour vers le téléphone de Pilot.
-            val push = (gapSpeed + pull * gap) * seconds
-            val decay = exp(-pull * seconds)
-            gapSpeed = (gapSpeed - pull * push) * decay
-            gap = (gap + push) * decay
-            if (abs(gap) < DAY) steadyLight = null
-            if (abs(gap) < 500 && abs(gapSpeed) < 5000) arrive() else shift = goal + gap.toLong()
+        } else if (time.moving) {
+            time.advance(seconds)
+            vault.advance(seconds)
+            clockHand.advance(seconds)
+            season.advance(seconds)
+            if (time.moving) shift = time.value.toLong() else arrive()
         }
         if (journey < 1) {
             journey = (journey + seconds / 1.2f).coerceAtMost(1f)
@@ -381,7 +420,10 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
         }
         if (selection != null) {
             point()
-            if (pilot.chasing) {
+            // Un astre errant qui file trop vite pour être suivi : on l'attend à l'arrivée.
+            if (wander < .5f && (selection is Target.Body || selection == Target.Iss)) {
+                if (pilot.chasing) pilot.chasing = true
+            } else if (pilot.chasing) {
                 hold(seconds)
                 point()
             }
@@ -438,5 +480,11 @@ class SkyState(val assets: SkyAssets, place: Place, animate: Boolean = true, pri
         const val MINUTE = 60_000L
         const val DAY = 86_400_000.0
         const val WIDE_ENOUGH = 60f
+
+        /** Temps que met le ciel à se peupler, en secondes. */
+        const val RISING = 1.9f
+
+        /** Retard du ciel sur le doigt, en secondes. */
+        const val FINGER = .14f
     }
 }

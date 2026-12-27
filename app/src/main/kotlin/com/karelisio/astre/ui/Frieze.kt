@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,6 +30,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -45,7 +45,6 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
@@ -251,7 +250,7 @@ private fun BeadRow(state: SkyState, bead: Bead, now: Long, cover: Int?, painter
     val text = event?.text(resources)
     val action = stringResource(R.string.tonight_see)
     Row(
-        modifier.fillMaxWidth().then(if (event == null) Modifier else Modifier.clickable(onClickLabel = action, role = Role.Button) { onVisit(target, bead.epochMillis) })
+        modifier.fillMaxWidth().then(if (event == null) Modifier else Modifier.tappable(RectangleShape, action) { onVisit(target, bead.epochMillis) })
             .padding(start = 24.dp, end = 20.dp).padding(vertical = if (event == null) 0.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -5,12 +5,8 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -61,10 +57,10 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -108,7 +104,6 @@ import kotlin.math.atan2
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** Fond du haut de la fiche : la nuit, même en thème clair. Un portrait n'existe que sur du noir. */
@@ -120,13 +115,13 @@ internal fun nightColor() = if (LocalRedNight.current) Color.Black else Color(0x
  * qu'il est. `painter` : voir [rememberPortraitPainter].
  */
 @Composable
-internal fun TargetSheet(state: SkyState, target: Target, painter: PortraitPainter, onGuide: () -> Unit, onTarget: (Target) -> Unit, modifier: Modifier = Modifier) {
+internal fun TargetSheet(state: SkyState, target: Target, painter: PortraitPainter, onGuide: () -> Unit, onTarget: (Target) -> Unit, modifier: Modifier = Modifier, flight: Flight? = null) {
     key(target) {
         val course = state.course?.takeIf { it.target == target }
         Column(modifier.verticalScroll(rememberScrollState())) {
             OverSkyTheme {
                 Column(Modifier.background(nightColor())) {
-                    Hero(state, target, course, painter, onGuide)
+                    Hero(state, target, course, painter, flight, onGuide)
                     if (course != null && (target != Target.Iss || course.pass != null)) Night(state, course)
                 }
             }
@@ -135,41 +130,32 @@ internal fun TargetSheet(state: SkyState, target: Target, painter: PortraitPaint
     }
 }
 
-/** Entrée en cascade : chaque bloc monte et apparaît un peu après celui du dessus. */
-@Composable
-internal fun Modifier.cascade(rank: Int, animate: Boolean): Modifier {
-    val shown = remember { Animatable(if (animate) 0f else 1f) }
-    val spec = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
-    LaunchedEffect(Unit) {
-        delay(55L * rank)
-        shown.animateTo(1f, spec)
-    }
-    return graphicsLayer {
-        alpha = shown.value.coerceIn(0f, 1f)
-        translationY = (1 - shown.value) * 44.dp.toPx()
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Hero(state: SkyState, target: Target, course: Course?, painter: PortraitPainter, onGuide: () -> Unit) {
+private fun Hero(state: SkyState, target: Target, course: Course?, painter: PortraitPainter, flight: Flight?, onGuide: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val view = LocalView.current
     val catalog = state.assets.catalog
     val night = nightColor()
-    BoxWithConstraints(Modifier.fillMaxWidth().clipToBounds()) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
         val wide = maxWidth > 520.dp
         val arrive = remember { Animatable(if (state.animate) .8f else 1f) }
         val spec = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
         LaunchedEffect(Unit) { arrive.animateTo(1f, spec) }
         // Le portrait déborde de la page, comme vu par un hublot.
         val (size, out) = target.portraitFrame()
-        Box(Modifier.matchParentSize().wrapContentSize(Alignment.TopEnd, unbounded = true)) {
+        Box(Modifier.matchParentSize().clipToBounds().wrapContentSize(Alignment.TopEnd, unbounded = true)) {
             Portrait(
                 painter, state, target,
                 Modifier.absoluteOffset(out, if (target is Target.Figure) 34.dp else (150 - size.value / 2).dp).size(size)
+                    .onGloballyPositioned { flight?.portrait = it }
                     .graphicsLayer {
+                        if (flight?.shared == true) {
+                            // Venu du ciel : il est déjà à sa taille quand il se pose.
+                            alpha = flight.landed
+                            return@graphicsLayer
+                        }
                         scaleX = arrive.value
                         scaleY = arrive.value
                         alpha = ((arrive.value - .8f) * 6).coerceIn(0f, 1f)
@@ -221,7 +207,8 @@ private fun Hero(state: SkyState, target: Target, course: Course?, painter: Port
                                 here(course, catalog, state.ephemeris.sky, state.epochMillis, state.orbit)
                             }
                         }
-                        AnimatedContent(here.text, transitionSpec = { fadeIn() togetherWith fadeOut() }) {
+                        val swap = swap()
+                        AnimatedContent(here.text, transitionSpec = { swap }) {
                             Text(it, Modifier.widthIn(max = TEXT), style = type.titleLarge.copy(lineBreak = LineBreak.Heading), color = colors.onSurface.copy(alpha = .9f))
                         }
                         explanation(target, course, here.standing, state)?.let {
@@ -324,15 +311,14 @@ private fun Moment(state: SkyState, @StringRes label: Int, instant: Instant, bes
     val action = stringResource(R.string.moment_action)
     Column(
         Modifier
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClickLabel = action, role = Role.Button) {
+            .tappable(RoundedCornerShape(16.dp), action) {
                 view.feel(HapticFeedbackConstants.CONTEXT_CLICK)
                 state.travelToMoment(instant.toEpochMilli())
             }
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
         Text(stringResource(label), style = MaterialTheme.typography.labelLarge, color = if (best) colors.tertiary else colors.onSurfaceVariant)
-        Text(instant.toEpochMilli().asHour(), style = MaterialTheme.typography.headlineSmallEmphasized, color = if (best) colors.tertiary else colors.onSurface)
+        Rolling(instant.toEpochMilli().asHour(), MaterialTheme.typography.headlineSmallEmphasized, if (best) colors.tertiary else colors.onSurface)
     }
 }
 
@@ -348,11 +334,13 @@ private fun Facts(state: SkyState, target: Target, course: Course?, painter: Por
         } else {
             if (target == Target.Body(SolarBody.MOON)) MoonFacts(state)
             // Dérivés : la page ne se recompose que si un texte change, pas à chaque calcul du ciel.
+            val reach by remember { derivedStateOf { (if (target is Target.Body) state.ephemeris.sky.distance else catalog.distance)[target.index] } }
+            // Le compteur finit sa course à l'ouverture, et roule quand la date change.
+            var goal by remember { mutableFloatStateOf(if (state.animate) .8f * reach else reach) }
+            LaunchedEffect(reach) { goal = reach }
+            val rolled = animateFloatAsState(goal, MaterialTheme.motionScheme.slowEffectsSpec(), reach * 1e-4f)
             val distance by remember {
-                derivedStateOf {
-                    val sky = state.ephemeris.sky
-                    (if (target is Target.Body) solarDistance(sky.distance[target.index]) else starDistance(catalog.distance[target.index])) to lightAge(target, catalog, sky)
-                }
+                derivedStateOf { (if (target is Target.Body) solarDistance(rolled.value) else starDistance(rolled.value)) to lightAge(target, catalog, state.ephemeris.sky) }
             }
             val magnitude by remember { derivedStateOf { (10 * target.magnitude(catalog, state.ephemeris.sky)).roundToInt() / 10f } }
             distance.first?.let { Statement(4, state, it.replaceFirstChar(Char::uppercase), distance.second) }
@@ -498,7 +486,7 @@ private fun FigureFacts(state: SkyState, target: Target.Figure, course: Course?,
 internal fun TargetRow(state: SkyState, target: Target, painter: PortraitPainter, detail: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val type = MaterialTheme.typography
     Row(
-        modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 72.dp).padding(horizontal = 24.dp, vertical = 8.dp),
+        modifier.fillMaxWidth().padding(horizontal = 8.dp).tappable(RoundedCornerShape(24.dp), onClick = onClick).heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         Arrangement.spacedBy(16.dp),
         Alignment.CenterVertically,
     ) {

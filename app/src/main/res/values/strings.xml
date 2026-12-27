@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Astre</string>
+    <string name="home_tagline">Bientôt, le ciel au-dessus de toi, en temps réel.</string>
+    <string name="star_vega">Véga</string>
+</resources>

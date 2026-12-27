@@ -1,0 +1,59 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+}
+
+android {
+    namespace = "com.karelisio.astre"
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
+    // AGP téléchargerait sinon sa version par défaut (36).
+    buildToolsVersion = "37.0.0"
+
+    defaultConfig {
+        applicationId = "com.karelisio.astre"
+        minSdk = 33
+        targetSdk = 37
+        versionName = providers.fileContents(rootProject.layout.projectDirectory.file("VERSION")).asText.get().trim()
+        versionCode = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toInt() ?: 1
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
+    }
+
+    buildFeatures.compose = true
+
+    lint.abortOnError = true
+
+    testOptions.unitTests {
+        isIncludeAndroidResources = true
+        all {
+            it.systemProperty(
+                "robolectric.dependency.repo.url",
+                providers.gradleProperty("robolectric.repo")
+                    .getOrElse("https://maven-central.storage-download.googleapis.com/maven2"),
+            )
+            it.systemProperty("robolectric.graphicsMode", "NATIVE")
+            it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+            it.systemProperty("roborazzi.test.record", "true")
+            it.outputs.dir(layout.buildDirectory.dir("captures"))
+        }
+    }
+}
+
+dependencies {
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.material3)
+    implementation(libs.activity.compose)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+}

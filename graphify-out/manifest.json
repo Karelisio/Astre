@@ -1,0 +1,104 @@
+{
+  ".github/workflows/build.yml": {
+    "mtime": 1798336088.9106042,
+    "seen": 1798336948.4965882,
+    "ast_hash": "d668e6301a481f399ec082797f69f741",
+    "semantic_hash": ""
+  },
+  "app/build.gradle.kts": {
+    "mtime": 1798336834.5507598,
+    "seen": 1798336948.4965951,
+    "ast_hash": "81645adb228a8c5bf210bf9e22cc338d",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/com/karelisio/astre/MainActivity.kt": {
+    "mtime": 1798336371.765435,
+    "seen": 1798336948.4965978,
+    "ast_hash": "3d5f9c1ba43c7e9a2c2195b1da0e7118",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/com/karelisio/astre/ui/HomeScreen.kt": {
+    "mtime": 1798336615.8413217,
+    "seen": 1798336948.496599,
+    "ast_hash": "1d8088dde32f9a55ff03e525e56f9c37",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/com/karelisio/astre/ui/theme/Color.kt": {
+    "mtime": 1798336371.7266212,
+    "seen": 1798336948.4966002,
+    "ast_hash": "28fdf8627164a78ee4a2a6ff544e3c79",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/com/karelisio/astre/ui/theme/Theme.kt": {
+    "mtime": 1798336371.7378263,
+    "seen": 1798336948.4966013,
+    "ast_hash": "4fa2cdf94a34ec879962977c377cd77b",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/com/karelisio/astre/ui/theme/Type.kt": {
+    "mtime": 1798336615.8406954,
+    "seen": 1798336948.4966025,
+    "ast_hash": "a56ba331b30f7c10bf622f4ce00c5338",
+    "semantic_hash": ""
+  },
+  "app/src/test/kotlin/com/karelisio/astre/Capture.kt": {
+    "mtime": 1798336435.4551227,
+    "seen": 1798336948.4966037,
+    "ast_hash": "5782ab9b693cea866b0860b829a9d7dd",
+    "semantic_hash": ""
+  },
+  "app/src/test/kotlin/com/karelisio/astre/HomeScreenTest.kt": {
+    "mtime": 1798336435.4568512,
+    "seen": 1798336948.4966044,
+    "ast_hash": "bf20fa989d4b63728a6dc92d81b67365",
+    "semantic_hash": ""
+  },
+  "app/src/test/kotlin/com/karelisio/astre/IconTest.kt": {
+    "mtime": 1798336560.2323563,
+    "seen": 1798336948.4966052,
+    "ast_hash": "1c8140d0cd44abfda0ae6a742813f4fc",
+    "semantic_hash": ""
+  },
+  "build.gradle.kts": {
+    "mtime": 1798336249.8683534,
+    "seen": 1798336948.4966059,
+    "ast_hash": "9235c219d42e62c8ffe9237f86b0ae20",
+    "semantic_hash": ""
+  },
+  "gradlew": {
+    "mtime": 1798336249.8585043,
+    "seen": 1798336948.4966073,
+    "ast_hash": "794669d78aef1dd5c7d889ef618b311a",
+    "semantic_hash": ""
+  },
+  "settings.gradle.kts": {
+    "mtime": 1798336249.8671715,
+    "seen": 1798336948.4966083,
+    "ast_hash": "8ff870b04a6c45f66b55d6425bf937f6",
+    "semantic_hash": ""
+  },
+  "CHANGELOG.md": {
+    "mtime": 1798336717.0658379,
+    "seen": 1798336948.4966092,
+    "ast_hash": "ac72a8f280dd44297c5c60784b508a8f",
+    "semantic_hash": ""
+  },
+  "CLAUDE.md": {
+    "mtime": 1798336943.2616947,
+    "seen": 1798336948.4966102,
+    "ast_hash": "f95c4908b622f6b179e2340ebfc6375a",
+    "semantic_hash": ""
+  },
+  "README.md": {
+    "mtime": 1798336758.746848,
+    "seen": 1798336948.496611,
+    "ast_hash": "d27364af8925dfa6c053e4af2838fe33",
+    "semantic_hash": ""
+  },
+  "app/src/main/assets/licences/Jost-OFL.txt": {
+    "mtime": 1798336249.864558,
+    "seen": 1798336948.4966118,
+    "ast_hash": "f35c7b79fb15a049b5e024ec8dd02c14",
+    "semantic_hash": ""
+  }
+}

@@ -71,6 +71,12 @@ class SkyInteractionTest : CaptureTest() {
         // Déclinaison d'environ 3° est à Grenoble : azimut vrai = azimut magnétique + 3°.
         assertEquals(273f, state.view.azimuth, 1f)
         assertEquals(10f, state.view.altitude, .2f)
+        // La direction affichée suit l'horloge réelle (delay), pas le temps simulé : on lui laisse le temps d'arriver.
+        val limit = System.nanoTime() + 10_000_000_000
+        while (state.aim.direction != "Plein ouest" && System.nanoTime() < limit) {
+            Thread.sleep(10)
+            idle(0)
+        }
         assertEquals("Plein ouest", state.aim.direction)
         assertFalse(compass.needsCalibration)
 

@@ -84,21 +84,117 @@
     "semantic_hash": ""
   },
   "CLAUDE.md": {
-    "mtime": 1798336943.2616947,
-    "seen": 1798336948.4966102,
-    "ast_hash": "f95c4908b622f6b179e2340ebfc6375a",
+    "mtime": 1798337694.1659808,
+    "seen": 1798337695.1858706,
+    "ast_hash": "a8aff5919ffe5a4e256d671b4dc3d3ea",
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1798336758.746848,
-    "seen": 1798336948.496611,
-    "ast_hash": "d27364af8925dfa6c053e4af2838fe33",
+    "mtime": 1798337694.1662424,
+    "seen": 1798337695.1858716,
+    "ast_hash": "df8419cd080f05891ffa8875f65837f3",
     "semantic_hash": ""
   },
   "app/src/main/assets/licences/Jost-OFL.txt": {
     "mtime": 1798336249.864558,
     "seen": 1798336948.4966118,
     "ast_hash": "f35c7b79fb15a049b5e024ec8dd02c14",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/com/karelisio/astre/astro/Catalog.kt": {
+    "mtime": 1798337412.9222722,
+    "seen": 1798337695.1858444,
+    "ast_hash": "f41808f14e7f10b12813b6bb35e55818",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/com/karelisio/astre/astro/Directions.kt": {
+    "mtime": 1798337453.7226853,
+    "seen": 1798337695.1858463,
+    "ast_hash": "1549daa4fde829404975d85e2a9398b3",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/com/karelisio/astre/astro/Events.kt": {
+    "mtime": 1798337506.778967,
+    "seen": 1798337695.1858475,
+    "ast_hash": "9bd9d1a85b1d68cef54ca65cba5bd6bc",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/com/karelisio/astre/astro/Sky.kt": {
+    "mtime": 1798337412.9230793,
+    "seen": 1798337695.1858482,
+    "ast_hash": "b23de18ba5e83276e07223c782861099",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/com/karelisio/astre/astro/StarColor.kt": {
+    "mtime": 1798337412.9201732,
+    "seen": 1798337695.1858494,
+    "ast_hash": "fe224142e86fa6b39a995dd62fe752cd",
+    "semantic_hash": ""
+  },
+  "app/src/test/kotlin/com/karelisio/astre/astro/CatalogTest.kt": {
+    "mtime": 1798337565.518808,
+    "seen": 1798337695.185859,
+    "ast_hash": "51ad3da649b262d8f533f3b2f71a3c4d",
+    "semantic_hash": ""
+  },
+  "app/src/test/kotlin/com/karelisio/astre/astro/EventsTest.kt": {
+    "mtime": 1798337586.4092581,
+    "seen": 1798337695.1858606,
+    "ast_hash": "421ab36646acb49df47bb9f74efbaa59",
+    "semantic_hash": ""
+  },
+  "app/src/test/kotlin/com/karelisio/astre/astro/References.kt": {
+    "mtime": 1798337565.5082016,
+    "seen": 1798337695.1858618,
+    "ast_hash": "f89136b53d2ba80f8404cf9cf58bc265",
+    "semantic_hash": ""
+  },
+  "app/src/test/kotlin/com/karelisio/astre/astro/SkyTest.kt": {
+    "mtime": 1798337565.5088,
+    "seen": 1798337695.1858633,
+    "ast_hash": "c25cb5806808fc950a4738db62445423",
+    "semantic_hash": ""
+  },
+  "tools/build_assets.py": {
+    "mtime": 1798337275.3527954,
+    "seen": 1798337695.1858678,
+    "ast_hash": "451c49b623a3c03b7e83edd18b81f940",
+    "semantic_hash": ""
+  },
+  "app/src/main/assets/constellations.txt": {
+    "mtime": 1798337591.0512404,
+    "seen": 1798337695.1858733,
+    "ast_hash": "fec016e332ea6dc195e10f80cb0bcf1c",
+    "semantic_hash": ""
+  },
+  "app/src/main/assets/licences/AstronomyEngine-MIT.txt": {
+    "mtime": 1798337386.641121,
+    "seen": 1798337695.1858742,
+    "ast_hash": "275dd5d903ccfa145d72df47035d9a52",
+    "semantic_hash": ""
+  },
+  "app/src/main/assets/licences/HYG-CC-BY-SA-4.0.txt": {
+    "mtime": 1798337613.8669996,
+    "seen": 1798337695.1858752,
+    "ast_hash": "46acc7b174c30ff9a71f488b4e02a2f6",
+    "semantic_hash": ""
+  },
+  "app/src/main/assets/licences/d3-celestial-BSD-3.txt": {
+    "mtime": 1798337386.643187,
+    "seen": 1798337695.185877,
+    "ast_hash": "0b2833f8289f912b53dbb1e637a2171e",
+    "semantic_hash": ""
+  },
+  "app/src/main/assets/noms.txt": {
+    "mtime": 1798337588.5728168,
+    "seen": 1798337695.185878,
+    "ast_hash": "b3322b172b45641396ee065796b3afb0",
+    "semantic_hash": ""
+  },
+  "app/src/main/assets/voie_lactee.webp": {
+    "mtime": 1798337594.8986938,
+    "seen": 1798337695.185879,
+    "ast_hash": "6d6e6a9add9ac9da73c55b25b36fa17e",
     "semantic_hash": ""
   }
 }

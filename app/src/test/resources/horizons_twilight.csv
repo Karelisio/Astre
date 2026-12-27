@@ -1,0 +1,15 @@
+# JPL Horizons, hauteur sans réfraction du centre du Soleil au pas de 1 min, altitude 0 ; passages interpolés linéairement
+# Sites lon,lat,km : voir horizons_positions.csv
+site,utc,sun_alt_deg,sens
+Grenoble,2026-12-27T16:35:03Z,-6,descend
+Grenoble,2026-12-28T06:41:34Z,-6,monte
+Grenoble,2026-12-27T17:12:25Z,-12,descend
+Grenoble,2026-12-28T06:04:13Z,-12,monte
+Grenoble,2026-12-27T17:48:17Z,-18,descend
+Grenoble,2026-12-28T05:28:22Z,-18,monte
+Sydney,2026-06-21T07:21:33Z,-6,descend
+Sydney,2026-06-21T20:32:27Z,-6,monte
+Sydney,2026-06-21T07:52:48Z,-12,descend
+Sydney,2026-06-21T20:01:12Z,-12,monte
+Sydney,2026-06-21T08:23:16Z,-18,descend
+Sydney,2026-06-21T19:30:43Z,-18,monte

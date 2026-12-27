@@ -11,16 +11,15 @@ Utiliser le skill ponytail, niveau full
 
 ## Architecture
 
-Paquets sous `com.karelisio.astre` (seul `ui/` existe pour l'instant) :
+Paquets sous `com.karelisio.astre` (existent : `astro/`, `ui/`) :
 
-- `astro/` : calculs astronomiques, Kotlin pur sans Android
+- `astro/` : calculs astronomiques, Kotlin pur sans Android. Directions en équatorial J2000, `Sky.matrix` les amène en x est, y nord, z haut
 - `sky/` : rendu du ciel et capteurs
 - `ui/` : écrans ; `ui/theme/` : couleurs, police, nuit rouge
 - `data/` : données et réglages
-- `alerts/` : alertes
-- `widget/` : widget d'écran d'accueil
-- `update/` : mise à jour in-app
-- `tools/` (racine du dépôt) : script de génération des assets
+- `alerts/` : alertes ; `widget/` : widget d'écran d'accueil ; `update/` : mise à jour in-app
+- `tools/build_assets.py` : génère les données de `assets/`, à ne jamais éditer à la main ; décrit leur format
+- `io.github.cosinekitty.astronomy` : Astronomy Engine copié tel quel, à ne pas modifier
 
 ## Standards
 
@@ -32,6 +31,7 @@ Paquets sous `com.karelisio.astre` (seul `ui/` existe pour l'instant) :
 - Nuit rouge : uniquement du rouge sur noir. Hors Material, lire `LocalRedNight`.
 - Chaque écran a ses captures Roborazzi (`captureVariants` dans `Capture.kt`) : obligatoires, à ne jamais retirer. Regarder les images après chaque changement visuel ; elles ne sont pas commitées.
 - La CI tourne sur JDK 17 : garder Robolectric sur le SDK 35 (36 et plus demandent le JDK 21).
+- `app/src/test/resources/` : valeurs publiées (JPL, SOFA). Ne jamais les ajuster au code : un écart s'explique.
 - Lint bloquant : pas de baseline ni de désactivation globale.
 - Aucun `signingConfig` dans Gradle : la CI injecte la signature.
 - `.github/workflows/build.yml` n'est jamais renommé : son `run_number` est le `versionCode`.
